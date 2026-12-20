@@ -680,7 +680,18 @@ async function syncIcal(force) {
   syncing = true; $('icalMsg') && ($('icalMsg').textContent = force ? L('Abgleich läuft …', 'Synchronizacja trwa …') : '');
   const { data, error } = await sb.functions.invoke(ICAL_FUNCTION, { body: { force } });
   syncing = false;
-  if (force && $('icalMsg')) $('icalMsg').textContent = error || data?.error ? L('Abgleich fehlgeschlagen: ', 'Synchronizacja nie powiodła się: ') + (data?.error || error.message) : L('Abgleich abgeschlossen.', 'Synchronizacja zakończona.');
+  let why = data?.error || '';
+  if (error && !why) {
+    const res = error.context;
+    if (res && typeof res.status === 'number') {
+      let body = ''; try { body = await res.text(); } catch {}
+      try { const j = JSON.parse(body); body = j.error || j.message || j.msg || body; } catch {}
+      why = res.status === 404 ? L(`Funktion „${ICAL_FUNCTION}“ nicht gefunden (404). Ist sie unter genau diesem Namen angelegt?`, `Nie znaleziono funkcji „${ICAL_FUNCTION}“ (404).`)
+        : `HTTP ${res.status}${body ? ': ' + String(body).slice(0, 200) : ''}`;
+    } else why = error.message;
+  }
+  if (why) console.warn('iCal-Abgleich:', why);
+  if (force && $('icalMsg')) $('icalMsg').textContent = why ? L('Abgleich fehlgeschlagen: ', 'Synchronizacja nie powiodła się: ') + why : L('Abgleich abgeschlossen.', 'Synchronizacja zakończona.');
   await loadFeeds(); loadBookings();
 }
 function renderFeeds() {
