@@ -1,7 +1,7 @@
 // Lädt eine neue Person per E-Mail ein und setzt ihre Rolle.
 // Nur angemeldete Admins dürfen das. Läuft auf dem Server, damit der
 // service_role Schlüssel nie im Browser landet.
-import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
