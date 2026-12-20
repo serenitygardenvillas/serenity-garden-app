@@ -65,11 +65,13 @@ function showAuth(which) {
 }
 async function startApp(session) {
   me = session.user.id;
-  const { data } = await sb.from('profiles').select('*').eq('id', me).single();
+  const { data, error } = await sb.from('profiles').select('*').eq('id', me).maybeSingle();
   profile = data;
-  if (!profile || !profile.active) {
+  if (error || !profile || !profile.active) {
     await sb.auth.signOut();
-    $('lErr').textContent = 'Ihr Zugang ist gesperrt. Bitte wenden Sie sich an den Admin.';
+    $('lErr').textContent = error ? 'Profil konnte nicht geladen werden: ' + error.message
+      : !profile ? 'Für dieses Konto gibt es noch kein Profil. Bitte wenden Sie sich an den Admin.'
+      : 'Ihr Zugang ist gesperrt. Bitte wenden Sie sich an den Admin.';
     showAuth('login'); return;
   }
   canAdmin = profile.role === 'admin';

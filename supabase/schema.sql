@@ -120,3 +120,10 @@ create policy "Rezeption löscht" on public.bookings for delete to authenticated
 
 -- Live-Aktualisierung für alle offenen Browser
 alter publication supabase_realtime add table public.bookings, public.villas;
+
+-- Zugriffsrechte für angemeldete Personen (die Zeilen-Regeln oben schränken weiter ein)
+grant usage on schema public to authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, update on public.villas to authenticated;
+grant select, insert, update, delete on public.bookings to authenticated;
+grant execute on function public.my_role() to authenticated;
