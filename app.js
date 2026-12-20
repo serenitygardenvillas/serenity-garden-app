@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, INVITE_FUNCTION } from './config.js';
 
 // Merken, ob die Seite über einen Einladungs- oder Passwort-Link geöffnet wurde,
 // bevor Supabase die Adresse aufräumt.
@@ -265,7 +265,7 @@ $('invForm').addEventListener('submit', async e => {
   e.preventDefault(); $('iErr').textContent = ''; $('iOk').textContent = '';
   const email = $('iEmail').value.trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('iErr').textContent = 'Bitte eine gültige E-Mail eintragen.'; return; }
-  const { data, error } = await sb.functions.invoke('invite-user', { body: { email, name: $('iName').value.trim(), role: $('iRole').value, redirectTo: location.origin + location.pathname } });
+  const { data, error } = await sb.functions.invoke(INVITE_FUNCTION || 'invite-user', { body: { email, name: $('iName').value.trim(), role: $('iRole').value, redirectTo: location.origin + location.pathname } });
   if (error || data?.error) { $('iErr').textContent = 'Einladung fehlgeschlagen: ' + (data?.error || error.message); return; }
   $('iOk').textContent = `Einladung an ${email} verschickt.`;
   $('iEmail').value = $('iName').value = '';
