@@ -2,6 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import * as CFG from './config.js';
 const { SUPABASE_URL, SUPABASE_ANON_KEY, INVITE_FUNCTION } = CFG;
 const ICAL_FUNCTION = CFG.ICAL_FUNCTION || 'ical-sync';
+const EXPORT_FUNCTION = CFG.EXPORT_FUNCTION || 'ical-export';
 import { PL, PL_PATTERNS } from './i18n.js';
 
 /* ---------- Sprache ---------- */
@@ -87,7 +88,7 @@ const gapOf = id => Math.max(0, +vById(id).gap || 0);
 const vColor = id => COLORS[Math.max(0, villas.findIndex(v => v.id === id)) % COLORS.length];
 // Ein Eintrag aus Booking.com/Airbnb gilt als Sperre (keine echte Buchung), wenn er von Hand so markiert ist
 // oder (nur Booking.com: dessen Kalender gibt Sperren und Buchungen gleich aus) sich mit einer Direktbuchung derselben Villa überschneidet.
-const isBlock = b => b.source === 'ical' && b.kind !== 'buchung' && (b.kind === 'sperre' || b.channel === 'booking' && bookings.some(d => d.source !== 'ical' && d.status !== 'storniert' && d.villa === b.villa && d.in < b.out && d.out > b.in));
+const isBlock = b => b.source === 'ical' && b.kind !== 'buchung' && (b.kind === 'sperre' || b.channel === 'booking' && bookings.some(d => d.status !== 'storniert' && d.villa === b.villa && d.in < b.out && d.out > b.in && !(d.source === 'ical' && (d.channel === 'booking' || d.kind === 'sperre'))));
 const active = b => b.status !== 'storniert' && !isBlock(b);
 
 /* ---------- Datenbank <-> App ---------- */
@@ -690,7 +691,7 @@ $('rset').addEventListener('click', async e => {
 async function loadFeeds() {
   const st = await sb.from('ical_status').select('*');
   if (!st.error) icalStatus = st.data;
-  if (canAdmin) { const f = await sb.from('ical_feeds').select('*'); if (!f.error) feeds = f.data; }
+  if (canAdmin) { const f = await sb.from('ical_feeds').select('*'); if (!f.error) feeds = f.data; const x = await sb.from('ical_export').select('*'); exportsErr = !!x.error; if (!x.error) exportTokens = x.data; }
   render();
 }
 async function syncIcal(force) {
@@ -712,6 +713,28 @@ async function syncIcal(force) {
   if (force && $('icalMsg')) $('icalMsg').textContent = why ? L('Abgleich fehlgeschlagen: ', 'Synchronizacja nie powiodła się: ') + why : L('Abgleich abgeschlossen.', 'Synchronizacja zakończona.');
   await loadFeeds(); loadBookings();
 }
+let exportTokens = [], exportsErr = false;
+const exportUrl = (villa, ch) => { const t = exportTokens.find(x => x.villa === villa); return t ? `${SUPABASE_URL}/functions/v1/${EXPORT_FUNCTION}?t=${t.token}&fuer=${ch}` : ''; };
+function renderExports() {
+  const box = $('expRows'); if (!box) return;
+  if (exportsErr || !exportTokens.length) { box.innerHTML = `<p class="mute">${L('Noch nicht eingerichtet: bitte zuerst das SQL-Skript 007_export.sql ausführen.', 'Jeszcze nie skonfigurowano (skrypt 007_export.sql).')}</p>`; return; }
+  const row = (v, ch) => `<label class="ical"><span>${L('Link für', 'Link dla')} ${CH[ch]}</span><span class="exp"><input type="text" readonly value="${esc(exportUrl(v.id, ch))}" data-notr><button class="btn sm" type="button" data-copy="${esc(v.id)}|${ch}">${L('Kopieren', 'Kopiuj')}</button></span></label>`;
+  box.innerHTML = villas.map(v => `<div class="card"><h3>${esc(v.name)}</h3>${row(v, 'booking')}${row(v, 'airbnb')}<button class="btn sm" type="button" data-renew="${esc(v.id)}">${L('Neue Links erzeugen', 'Wygeneruj nowe linki')}</button></div>`).join('');
+}
+$('expRows')?.addEventListener('click', async e => {
+  const c = e.target.closest('[data-copy]'), r = e.target.closest('[data-renew]');
+  if (c) {
+    const [v, ch] = c.dataset.copy.split('|'), url = exportUrl(v, ch);
+    try { await navigator.clipboard.writeText(url); } catch { c.previousElementSibling.select(); document.execCommand('copy'); }
+    toast(L('Link kopiert. Jetzt bei ', 'Link skopiowany. Wklej go teraz w ') + CH[ch] + L(' unter „Kalender importieren“ einfügen.', ' („Importuj kalendarz“).'));
+  }
+  if (r) {
+    if (r.dataset.armed !== '1') { r.dataset.armed = '1'; r.textContent = L('Sicher? Alte Links funktionieren dann nicht mehr', 'Na pewno? Stare linki przestaną działać'); return; }
+    const { error } = await sb.from('ical_export').update({ token: crypto.randomUUID() }).eq('villa', r.dataset.renew);
+    if (error) { toast(error.message); return; }
+    toast(L('Neue Links erzeugt. Bitte in Booking.com und Airbnb ersetzen.', 'Nowe linki gotowe. Zamień je w Booking.com i Airbnb.')); loadFeeds();
+  }
+});
 function renderFeeds() {
   const box = $('icalBox'); if (!box) return;
   box.hidden = !canAdmin; if (!canAdmin) return;
@@ -721,6 +744,7 @@ function renderFeeds() {
     return `<label class="ical"><span>${CH[ch]}</span><input type="url" data-feed="${esc(v.id)}|${ch}" value="${esc(f.url || '')}" placeholder="https://…" autocomplete="off"><small class="mute" data-notr>${esc(f.url ? st : '')}</small></label>`;
   };
   $('icalRows').innerHTML = villas.map(v => `<div class="card"><h3>${esc(v.name)}</h3>${row(v, 'booking')}${row(v, 'airbnb')}</div>`).join('');
+  renderExports();
 }
 $('icalSave').addEventListener('click', async () => {
   let err = false;

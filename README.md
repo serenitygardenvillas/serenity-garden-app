@@ -59,6 +59,7 @@ Neue Funktionen bringen manchmal ein SQL-Skript mit. Jedes Skript nur einmal im 
 4. `supabase/004_ical.sql` – Buchungen von Booking.com und Airbnb einlesen (dazu Edge Function `ical-sync` deployen)
 5. `supabase/005_service_rechte.sql` – Rechte für die Server-Funktionen (nötig für den Abgleich)
 6. `supabase/006_sperren.sql` – Sperren aus Booking.com von echten Buchungen unterscheiden
+7. `supabase/007_export.sql` – Kalender der App für Booking.com und Airbnb (dazu Edge Function `ical-export` anlegen und dort „Verify JWT“ ausschalten, da die Plattformen ohne Anmeldung abrufen)
 
 ## Sprache
 

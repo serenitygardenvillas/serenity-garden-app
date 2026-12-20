@@ -237,6 +237,8 @@ export const PL = {
   'Kalender-Links (iCal-Export) je Villa eintragen. Die App holt die Belegungen beim Öffnen und alle 15 Minuten ab. Namen und Preise liefern die Plattformen über diesen Weg nicht.': 'Wpisz linki do kalendarzy (eksport iCal) dla każdej willi. Aplikacja pobiera rezerwacje przy otwarciu i co 15 minut. Platformy nie przekazują tą drogą nazwisk ani cen.',
   'Links speichern': 'Zapisz linki',
   'Jetzt abgleichen': 'Synchronizuj teraz',
+  'Kalender der App für Booking.com und Airbnb': 'Kalendarz aplikacji dla Booking.com i Airbnb',
+  'Diese Links bei der jeweiligen Plattform unter „Kalender importieren“ eintragen. Dann sperren Booking.com und Airbnb die Tage aller anderen Buchungen (Direkt, Telefon und die andere Plattform) automatisch, inklusive freiem Tag bei Serenity Villa und Poolvilla. Die Plattformen holen den Kalender selbst ab, meist alle paar Stunden. Links nicht weitergeben.': 'Wklej te linki na danej platformie w „Importuj kalendarz“. Booking.com i Airbnb zablokują wtedy automatycznie dni wszystkich innych rezerwacji (bezpośrednich, telefonicznych i z drugiej platformy), łącznie z wolnym dniem w Serenity Villa i Poolvilla. Platformy pobierają kalendarz same, zwykle co kilka godzin. Nie udostępniaj linków.',
   'Booking.com-Gast': 'Gość Booking.com',
   'Airbnb-Gast': 'Gość Airbnb',
   'Automatisch aus dem Kalender übernommen. Namen und Personenzahl bitte ergänzen.': 'Pobrane automatycznie z kalendarza. Proszę uzupełnić nazwisko i liczbę osób.'

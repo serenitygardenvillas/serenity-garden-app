@@ -162,3 +162,4 @@ td select{width:auto}
 .ical span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
 .ical small{display:block;margin-top:4px;font-size:13px}
 #fExt a{color:inherit;font-weight:600}
+.ical .exp{display:flex;gap:8px;margin:0;color:inherit;font-size:inherit}.ical .exp input{flex:1;min-width:0;font-size:13px}
