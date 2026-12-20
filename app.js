@@ -85,10 +85,13 @@ let month = new Date(nowP().getFullYear(), nowP().getMonth(), 1);
 const vById = id => villas.find(v => v.id === id) || { id, name: id, cap: 6, gap: 0 };
 const gapOf = id => Math.max(0, +vById(id).gap || 0);
 const vColor = id => COLORS[Math.max(0, villas.findIndex(v => v.id === id)) % COLORS.length];
-const active = b => b.status !== 'storniert';
+// Ein Eintrag aus Booking.com/Airbnb gilt als Sperre (keine echte Buchung), wenn er von Hand so markiert ist
+// oder (nur Booking.com: dessen Kalender gibt Sperren und Buchungen gleich aus) sich mit einer Direktbuchung derselben Villa überschneidet.
+const isBlock = b => b.source === 'ical' && b.kind !== 'buchung' && (b.kind === 'sperre' || b.channel === 'booking' && bookings.some(d => d.source !== 'ical' && d.status !== 'storniert' && d.villa === b.villa && d.in < b.out && d.out > b.in));
+const active = b => b.status !== 'storniert' && !isBlock(b);
 
 /* ---------- Datenbank <-> App ---------- */
-const fromRow = r => ({ id: r.id, villa: r.villa, in: r.check_in, out: r.check_out, name: r.name, email: r.email || '', phone: r.phone || '', country: r.country || '', adults: r.adults, kids: r.kids, channel: r.channel, price: +r.price || 0, paid: +r.paid || 0, status: r.status, note: r.note || '', updated: r.updated_at, updatedBy: r.updated_by, source: r.source || 'manual', extUrl: r.external_url || '' });
+const fromRow = r => ({ id: r.id, villa: r.villa, in: r.check_in, out: r.check_out, name: r.name, email: r.email || '', phone: r.phone || '', country: r.country || '', adults: r.adults, kids: r.kids, channel: r.channel, price: +r.price || 0, paid: +r.paid || 0, status: r.status, note: r.note || '', updated: r.updated_at, updatedBy: r.updated_by, source: r.source || 'manual', extUrl: r.external_url || '', kind: r.ical_kind || '' });
 const toRow = o => ({ villa: o.villa, check_in: o.in, check_out: o.out, name: o.name, email: o.email || null, phone: o.phone || null, country: o.country || null, adults: o.adults, kids: o.kids, channel: o.channel, price: o.price, paid: o.paid, status: o.status, note: o.note || null });
 const villaFromRow = r => ({ id: r.id, name: r.name, cap: r.max_persons, gap: r.buffer_days, sort: r.sort });
 
@@ -311,7 +314,7 @@ function renderBookings() {
   const q = $('q').value.trim().toLowerCase(), st = $('fStatus').value, vf = $('fVilla').value, past = $('fPast').checked, td = today();
   const rows = bookings.filter(b => (past || b.out >= td) && (!st || b.status === st) && (!vf || b.villa === vf) && (!q || [b.name, b.email, b.phone, b.note, b.country].join(' ').toLowerCase().includes(q)))
     .sort((a, b) => a.in < b.in ? -1 : a.in > b.in ? 1 : 0);
-  $('bBody').innerHTML = rows.map(b => `<tr data-id="${esc(b.id)}" class="${b.status === 'storniert' ? 'cx' : ''}"><td>${dShort(b.in)} – ${dShort(b.out)}<br><span class="mute">${nights(b)} Nächte</span></td><td><span class="dot" style="display:inline-block;background:${vColor(b.villa)}"></span> ${esc(vById(b.villa).name)}</td><td>${esc(b.name)}<br><span class="mute">${esc(b.email || b.phone)}</span></td><td>${+b.adults || 0} Erw.${+b.kids ? ', ' + (+b.kids) + ' Ki.' : ''}</td><td>${CH[b.channel] || ''}</td><td><span class="pill ${esc(b.status)}">${ST[b.status] || ''}</span></td><td class="num">${money(b.price)}${open(b) > 0 && b.status !== 'storniert' ? `<br><span class="mute">offen ${money(open(b))}</span>` : ''}</td></tr>`).join('');
+  $('bBody').innerHTML = rows.map(b => `<tr data-id="${esc(b.id)}" class="${b.status === 'storniert' || isBlock(b) ? 'cx' : ''}"><td>${dShort(b.in)} – ${dShort(b.out)}<br><span class="mute">${nights(b)} Nächte</span></td><td><span class="dot" style="display:inline-block;background:${vColor(b.villa)}"></span> ${esc(vById(b.villa).name)}</td><td>${esc(b.name)}<br><span class="mute">${esc(b.email || b.phone)}</span></td><td>${+b.adults || 0} Erw.${+b.kids ? ', ' + (+b.kids) + ' Ki.' : ''}</td><td>${CH[b.channel] || ''}</td><td>${isBlock(b) && b.status !== 'storniert' ? '<span class="pill storniert">Sperre</span>' : `<span class="pill ${esc(b.status)}">${ST[b.status] || ''}</span>`}</td><td class="num">${money(b.price)}${open(b) > 0 && b.status !== 'storniert' ? `<br><span class="mute">offen ${money(open(b))}</span>` : ''}</td></tr>`).join('');
   $('bEmpty').hidden = rows.length > 0;
 }
 
@@ -436,7 +439,22 @@ function openForm(b, preset) {
   $('fErr').textContent = '';
   $('form').querySelectorAll('input,select,textarea').forEach(x => x.disabled = !canWrite);
   const ext = $('fExt'); ext.hidden = !(b && b.source === 'ical');
-  if (b && b.source === 'ical') { ext.replaceChildren(document.createTextNode(L(`Aus dem Kalender von ${CH[b.channel] || ''} übernommen. Daten ändern sich mit der Plattform. `, `Pobrane z kalendarza ${CH[b.channel] || ''}. Daty zmieniają się wraz z platformą. `))); if (b.extUrl.startsWith('https://')) { const a = document.createElement('a'); a.href = b.extUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = L('Reservierung öffnen', 'Otwórz rezerwację'); ext.appendChild(a); } }
+  if (b && b.source === 'ical') { ext.replaceChildren(document.createTextNode(L(`Aus dem Kalender von ${CH[b.channel] || ''} übernommen. Daten ändern sich mit der Plattform. `, `Pobrane z kalendarza ${CH[b.channel] || ''}. Daty zmieniają się wraz z platformą. `))); if (b.extUrl.startsWith('https://')) { const a = document.createElement('a'); a.href = b.extUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = L('Reservierung öffnen', 'Otwórz rezerwację'); ext.appendChild(a); }
+    const blk = isBlock(b), auto = !b.kind;
+    const info = document.createElement('span'); info.className = 'blk';
+    info.textContent = blk ? (auto ? L(' Gilt als Sperre, weil sich eine Direktbuchung überschneidet. Zählt nicht als Buchung.', ' Traktowane jako blokada, bo pokrywa się z rezerwacją bezpośrednią. Nie liczy się jako rezerwacja.') : L(' Von Hand als Sperre markiert. Zählt nicht als Buchung.', ' Ręcznie oznaczone jako blokada. Nie liczy się jako rezerwacja.')) : (b.kind === 'buchung' ? L(' Von Hand als echte Buchung markiert.', ' Ręcznie oznaczone jako prawdziwa rezerwacja.') : '');
+    ext.appendChild(info);
+    if (canWrite) {
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn sm'; btn.style.marginTop = '8px';
+      btn.textContent = blk ? L('Ist eine echte Buchung', 'To prawdziwa rezerwacja') : L('Ist nur eine Sperre', 'To tylko blokada');
+      btn.addEventListener('click', async () => {
+        const { error } = await sb.from('bookings').update({ ical_kind: blk ? 'buchung' : 'sperre' }).eq('id', b.id);
+        if (error) { $('fErr').textContent = error.message; return; }
+        closeForm(); toast(blk ? L('Als Buchung markiert.', 'Oznaczono jako rezerwację.') : L('Als Sperre markiert.', 'Oznaczono jako blokadę.')); loadBookings();
+      });
+      ext.appendChild(document.createElement('br')); ext.appendChild(btn);
+    }
+  }
   $('dlg').hidden = false; updSum(); showChanged(b);
   setTimeout(() => $(b ? 'fClose' : 'fIn').focus(), 0);
 }

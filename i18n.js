@@ -89,6 +89,7 @@ export const PL = {
   'Angezahlt': 'Zaliczka',
   'Bezahlt': 'Opłacona',
   'Storniert': 'Anulowana',
+  'Sperre': 'Blokada',
   'Villa filtern': 'Filtruj willę',
   'Alle Villen': 'Wszystkie wille',
   'Vergangene zeigen': 'Pokaż minione',

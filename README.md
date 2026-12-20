@@ -58,6 +58,7 @@ Neue Funktionen bringen manchmal ein SQL-Skript mit. Jedes Skript nur einmal im 
 3. `supabase/003_sprache.sql` – Sprache pro Benutzer (Deutsch/Polnisch)
 4. `supabase/004_ical.sql` – Buchungen von Booking.com und Airbnb einlesen (dazu Edge Function `ical-sync` deployen)
 5. `supabase/005_service_rechte.sql` – Rechte für die Server-Funktionen (nötig für den Abgleich)
+6. `supabase/006_sperren.sql` – Sperren aus Booking.com von echten Buchungen unterscheiden
 
 ## Sprache
 
