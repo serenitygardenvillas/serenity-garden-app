@@ -55,6 +55,12 @@ Neue Funktionen bringen manchmal ein SQL-Skript mit. Jedes Skript nur einmal im 
 
 1. `supabase/schema.sql` – Grundlage (Villen, Buchungen, Benutzer)
 2. `supabase/002_extras.sql` – Facility Management, Ressourcen (Sauna, Hot Pot, Jacuzzi, SPA Sauna), Extras und Aufgaben
+3. `supabase/003_sprache.sql` – Sprache pro Benutzer (Deutsch/Polnisch)
+
+## Sprache
+
+Die Oberfläche gibt es auf Deutsch und Polnisch. Der Admin legt die Sprache je Person im Reiter **Benutzer** fest. Mit **Vorschau auf Polnisch** sieht der Admin die App so, wie die Mitarbeiter sie sehen.
+Übersetzungen stehen in `i18n.js`. Aufgaben-Vorlagen haben einen deutschen und einen polnischen Titel (Einstellungen).
 
 ## Hinweise
 - Supabase verschickt E-Mails anfangs nur in kleiner Zahl pro Stunde. Für den Alltag unter **Authentication > Emails > SMTP Settings** einen eigenen Mailversand eintragen.

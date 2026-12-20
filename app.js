@@ -1,5 +1,49 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, INVITE_FUNCTION } from './config.js';
+import { PL, PL_PATTERNS } from './i18n.js';
+
+/* ---------- Sprache ---------- */
+// Die Sprache steht im Benutzerprofil. Bis zur Anmeldung gilt die zuletzt benutzte Sprache.
+const store = { get: k => { try { return localStorage.getItem(k); } catch (x) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (x) {} } };
+const preview = () => { try { return sessionStorage.getItem('preview') === 'pl'; } catch (x) { return false; } };
+let LANG = preview() ? 'pl' : (store.get('lang') || ((navigator.language || '').startsWith('pl') ? 'pl' : 'de'));
+const L = (de, pl) => LANG === 'pl' ? pl : de;
+const LOC = () => LANG === 'pl' ? 'pl-PL' : 'de-DE';
+function trText(text) {
+  const key = text.replace(/\s+/g, ' ').trim();
+  if (!key) return null;
+  const lead = text.match(/^\s*/)[0], trail = text.match(/\s*$/)[0];
+  if (PL[key] !== undefined) return lead + PL[key] + trail;
+  for (const [re, rep] of PL_PATTERNS) if (re.test(key)) return lead + key.replace(re, rep) + trail;
+  return null;
+}
+const ATTRS = ['placeholder', 'aria-label', 'title'];
+const skip = el => !el || el.closest('script,style,textarea,[data-notr]');
+function trNode(n) {
+  if (LANG !== 'pl') return;
+  if (n.nodeType === 3) { if (!skip(n.parentElement)) { const t = trText(n.nodeValue); if (t !== null && t !== n.nodeValue) n.nodeValue = t; } return; }
+  if (n.nodeType !== 1 || skip(n)) return;
+  for (const el of [n, ...n.querySelectorAll('*')]) {
+    if (skip(el)) continue;
+    for (const a of ATTRS) if (el.hasAttribute(a)) { const t = trText(el.getAttribute(a)); if (t !== null && t !== el.getAttribute(a)) el.setAttribute(a, t); }
+  }
+  const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+  let t; while ((t = w.nextNode())) trNode(t);
+}
+function applyLang() {
+  document.documentElement.lang = LANG;
+  if (LANG === 'pl') { trNode(document.body); document.title = trText(document.title) || document.title; }
+}
+new MutationObserver(ms => {
+  if (LANG !== 'pl') return;
+  for (const m of ms) {
+    if (m.type === 'characterData') trNode(m.target);
+    else if (m.type === 'attributes') { const v = m.target.getAttribute(m.attributeName); const t = v && trText(v); if (t && t !== v) m.target.setAttribute(m.attributeName, t); }
+    else m.addedNodes.forEach(trNode);
+  }
+}).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+applyLang();
+
 
 // Merken, ob die Seite über einen Einladungs- oder Passwort-Link geöffnet wurde,
 // bevor Supabase die Adresse aufräumt.
@@ -15,11 +59,13 @@ const pd = s => { const [a, b, c] = String(s).split('-').map(Number); return new
 const dn = s => { const [a, b, c] = String(s).split('-').map(Number); return Math.round(Date.UTC(a, b - 1, c) / 864e5); };
 const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const nights = b => dn(b.out) - dn(b.in);
-const dShort = s => pd(s).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
-const money = n => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'PLN', maximumFractionDigits: 0 }).format(+n || 0);
+const dShort = s => pd(s).toLocaleDateString(LOC(), { weekday: 'short', day: '2-digit', month: '2-digit' });
+const money = n => new Intl.NumberFormat(LOC(), { style: 'currency', currency: 'PLN', maximumFractionDigits: 0 }).format(+n || 0);
 const ST = { anfrage: 'Anfrage', bestaetigt: 'Bestätigt', angezahlt: 'Angezahlt', bezahlt: 'Bezahlt', storniert: 'Storniert' };
 const CH = { direkt: 'Direkt', booking: 'Booking.com', airbnb: 'Airbnb', telefon: 'Telefon/E-Mail' };
 const ROLES = { admin: 'Admin', rezeption: 'Rezeption', facility: 'Facility Management', reinigung: 'Reinigung' };
+const roleName = k => L(ROLES[k], PL[ROLES[k]] || ROLES[k]);
+const LANGS = { de: 'Deutsch', pl: 'Polnisch' };
 const COLORS = ['#4f8a5b', '#3b78a8', '#c27a1f'];
 // Alle Tage und Uhrzeiten gelten in Ortszeit Polen, egal wo man die App öffnet.
 const nowP = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value])); return new Date(+p.year, p.month - 1, +p.day, +p.hour, +p.minute); };
@@ -56,7 +102,7 @@ async function loadBookings() {
 }
 const extraFromRow = r => ({ id: r.id, resource: r.resource, booking: r.booking || '', day: r.day, start: String(r.start_time).slice(0, 5), end: String(r.end_time).slice(0, 5), guest: r.guest_name || '', persons: r.persons, price: +r.price || 0, status: r.status, note: r.note || '' });
 const extraToRow = o => ({ resource: o.resource, booking: o.booking || null, day: o.day, start_time: o.start, end_time: o.end, guest_name: o.guest || null, persons: o.persons, price: o.price, status: o.status, note: o.note || null });
-const taskFromRow = r => ({ id: r.id, extra: r.extra, resource: r.resource, title: r.title, due: String(r.due_at).slice(0, 16), done: r.done, doneAt: r.done_at, doneBy: r.done_by, sort: r.sort });
+const taskFromRow = r => ({ id: r.id, extra: r.extra, resource: r.resource, title: r.title, title_pl: r.title_pl, due: String(r.due_at).slice(0, 16), done: r.done, doneAt: r.done_at, doneBy: r.done_by, sort: r.sort });
 let extrasTimer = null;
 function loadExtras() {
   clearTimeout(extrasTimer);
@@ -76,6 +122,8 @@ function loadExtras() {
   }, 150); });
 }
 const rById = id => resources.find(r => r.id === id) || { id, name: id };
+const rName = r => L(r.name, r.name_pl || r.name);
+const tTitle = k => L(k.title, k.title_pl || k.title);
 async function loadUsers() {
   if (!canAdmin) return;
   const { data } = await sb.from('profiles').select('*').order('name');
@@ -100,12 +148,17 @@ async function startApp(session) {
       : 'Ihr Zugang ist gesperrt. Bitte wenden Sie sich an den Admin.';
     showAuth('login'); return;
   }
+  const want = preview() && profile.role === 'admin' ? 'pl' : (profile.lang || 'de');
+  store.set('lang', profile.lang || 'de');
+  if (want !== LANG) { if (LANG === 'pl') { location.reload(); return; } LANG = want; applyLang(); }
+  $('previewBtn').hidden = profile.role !== 'admin';
+  $('previewBtn').textContent = preview() ? L('Vorschau beenden', 'Zakończ podgląd') : 'Vorschau auf Polnisch';
   canAdmin = profile.role === 'admin';
   canWrite = canAdmin || profile.role === 'rezeption';
   canExtras = canWrite || profile.role === 'facility';
   $('xNew').hidden = !canExtras;
   document.body.classList.toggle('ro', !canWrite);
-  $('who').textContent = (profile.name || profile.email) + ' · ' + ROLES[profile.role];
+  $('who').textContent = (profile.name || profile.email) + ' · ' + roleName(profile.role);
   $('navUsers').hidden = !canAdmin;
   $('saveV').hidden = !canAdmin;
   $('authBox').hidden = true; $('app').hidden = false;
@@ -156,6 +209,7 @@ $('pwForm').addEventListener('submit', async e => {
   if (data.session) { started = true; startApp(data.session); } else showAuth('login');
 });
 $('logout').addEventListener('click', () => sb.auth.signOut());
+$('previewBtn').addEventListener('click', () => { try { preview() ? sessionStorage.removeItem('preview') : sessionStorage.setItem('preview', 'pl'); } catch (x) {} location.reload(); });
 
 /* ---------- Zeitleiste ---------- */
 function timeline(el, start, n) {
@@ -164,12 +218,12 @@ function timeline(el, start, n) {
   const cls = d => [d.getDay() % 6 === 0 ? 'we' : '', fd(d) === td ? 'td' : ''].join(' ');
   let h = `<div class="tl" style="grid-template-columns:minmax(110px,140px) repeat(${n},minmax(34px,1fr));min-width:${140 + n * 34}px">`;
   h += `<div class="h vl" style="grid-row:1;grid-column:1"></div>`;
-  h += days.map((d, i) => `<div class="h ${cls(d)}" style="grid-row:1;grid-column:${i + 2}">${d.toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2)}<b>${d.getDate()}</b></div>`).join('');
+  h += days.map((d, i) => `<div class="h ${cls(d)}" style="grid-row:1;grid-column:${i + 2}">${d.toLocaleDateString(LOC(), { weekday: 'short' }).slice(0, 2)}<b>${d.getDate()}</b></div>`).join('');
   villas.forEach((v, r) => {
     const row = r + 2;
     const occ = bookings.some(b => active(b) && b.villa === v.id && b.in <= td && b.out > td);
     h += `<div class="vl" style="grid-row:${row};grid-column:1"><i style="background:${vColor(v.id)}"></i><div>${esc(v.name)}<small>${occ ? 'belegt' : 'frei'} heute</small></div></div>`;
-    h += days.map((d, i) => `<button type="button" class="cell ${cls(d)}" style="grid-row:${row};grid-column:${i + 2}" data-new="${esc(v.id)}|${fd(d)}" aria-label="${esc(v.name)}, ${d.toLocaleDateString('de-DE')}${canWrite ? ': neue Buchung' : ''}"></button>`).join('');
+    h += days.map((d, i) => `<button type="button" class="cell ${cls(d)}" style="grid-row:${row};grid-column:${i + 2}" data-new="${esc(v.id)}|${fd(d)}" aria-label="${esc(v.name)}, ${d.toLocaleDateString(LOC())}${canWrite ? ': neue Buchung' : ''}"></button>`).join('');
     const bars = bookings.filter(b => active(b) && b.villa === v.id).map(b => {
       let s = dn(b.in) - d0 + .55, e = dn(b.out) - d0 + .45;
       const g = gapOf(v.id); let buf = '';
@@ -198,18 +252,18 @@ const kpis = arr => arr.map(([a, b, hot]) => `<div class="kpi${hot ? ' hot' : ''
 /* ---------- Übersicht ---------- */
 function item(b, key, sub) {
   const d = pd(b[key]);
-  return `<li><button type="button" class="item" data-id="${esc(b.id)}"><span class="d"><b>${d.getDate()}.${d.getMonth() + 1}.</b>${d.toLocaleDateString('de-DE', { weekday: 'short' })}</span><span class="dot" style="background:${vColor(b.villa)}"></span><span class="t">${esc(b.name)}<small>${esc(vById(b.villa).name)} · ${sub}</small></span><span class="pill ${esc(b.status)}">${ST[b.status] || ''}</span></button></li>`;
+  return `<li><button type="button" class="item" data-id="${esc(b.id)}"><span class="d"><b>${d.getDate()}.${d.getMonth() + 1}.</b>${d.toLocaleDateString(LOC(), { weekday: 'short' })}</span><span class="dot" style="background:${vColor(b.villa)}"></span><span class="t">${esc(b.name)}<small>${esc(vById(b.villa).name)} · ${sub}</small></span><span class="pill ${esc(b.status)}">${ST[b.status] || ''}</span></button></li>`;
 }
 const open = b => Math.max(0, (+b.price || 0) - (+b.paid || 0));
 function renderOverview() {
   const t = nowP(), td = today(), in7 = fd(addD(t, 7));
-  $('todayTitle').textContent = 'Heute, ' + t.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+  $('todayTitle').textContent = L('Heute, ', 'Dziś, ') + t.toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' });
   timeline($('tl14'), addD(t, -1), 15);
   const act = bookings.filter(active);
   const occNow = villas.filter(v => act.some(b => b.villa === v.id && b.in <= td && b.out > td)).length;
   const arrT = act.filter(b => b.in === td).length, depT = act.filter(b => b.out === td).length;
   const ms = new Date(t.getFullYear(), t.getMonth(), 1), mn = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
-  $('kpis').innerHTML = kpis([[occNow + ' von ' + villas.length, 'Villen heute belegt'], [arrT, 'Anreisen heute', arrT > 0], [depT, 'Abreisen heute', depT > 0], [occupancy(ms, mn) + ' %', 'Auslastung ' + t.toLocaleDateString('de-DE', { month: 'long' })], [tasks.filter(k => !k.done && k.due.slice(0, 10) <= td).length, 'Aufgaben heute offen', tasks.some(k => !k.done && k.due.slice(0, 10) <= td)]]);
+  $('kpis').innerHTML = kpis([[occNow + ' von ' + villas.length, 'Villen heute belegt'], [arrT, 'Anreisen heute', arrT > 0], [depT, 'Abreisen heute', depT > 0], [occupancy(ms, mn) + ' %', 'Auslastung ' + t.toLocaleDateString(LOC(), { month: 'long' })], [tasks.filter(k => !k.done && k.due.slice(0, 10) <= td).length, 'Aufgaben heute offen', tasks.some(k => !k.done && k.due.slice(0, 10) <= td)]]);
   $('villaCards').innerHTML = villas.map(v => {
     const mine = act.filter(b => b.villa === v.id).sort((a, b) => a.in < b.in ? -1 : 1);
     const cur = mine.find(b => b.in <= td && b.out > td), next = mine.find(b => b !== cur && b.in >= td);
@@ -228,7 +282,7 @@ function renderOverview() {
 /* ---------- Kalender ---------- */
 function renderMonth() {
   const n = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  $('monthTitle').textContent = month.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  $('monthTitle').textContent = month.toLocaleDateString(LOC(), { month: 'long', year: 'numeric' });
   timeline($('tlM'), month, n);
   const d0 = fd(month), d1 = fd(addD(month, n));
   const act = bookings.filter(b => active(b) && b.in < d1 && b.out > d0);
@@ -255,7 +309,7 @@ function renderGuests() {
     m.set(k, g);
   });
   const rows = [...m.values()].filter(g => !q || [g.name, g.email, g.phone].join(' ').toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  $('gBody').innerHTML = rows.map(g => `<tr data-guest="${esc(g.email || g.name)}"><td><b>${esc(g.name)}</b>${g.stays > 1 ? ' <span class="pill bezahlt">Stammgast</span>' : ''}</td><td>${esc(g.email)}<br><span class="mute">${esc(g.phone)}</span></td><td>${esc(g.country)}</td><td class="num">${g.stays}</td><td class="num">${g.n}</td><td class="num">${money(g.rev)}</td><td>${g.last ? pd(g.last).toLocaleDateString('de-DE') : '–'}</td></tr>`).join('') || '<tr><td colspan="7" class="mute">Noch keine Gäste.</td></tr>';
+  $('gBody').innerHTML = rows.map(g => `<tr data-guest="${esc(g.email || g.name)}"><td><b>${esc(g.name)}</b>${g.stays > 1 ? ' <span class="pill bezahlt">Stammgast</span>' : ''}</td><td>${esc(g.email)}<br><span class="mute">${esc(g.phone)}</span></td><td>${esc(g.country)}</td><td class="num">${g.stays}</td><td class="num">${g.n}</td><td class="num">${money(g.rev)}</td><td>${g.last ? pd(g.last).toLocaleDateString(LOC()) : '–'}</td></tr>`).join('') || '<tr><td colspan="7" class="mute">Noch keine Gäste.</td></tr>';
 }
 
 /* ---------- Einstellungen ---------- */
@@ -277,10 +331,19 @@ function renderUsers() {
     const self = u.id === me;
     return `<tr><td><b>${esc(u.name || '–')}</b>${self ? ' <span class="mute">(Sie)</span>' : ''}</td><td>${esc(u.email)}</td>
       <td><select data-role="${esc(u.id)}" aria-label="Rolle" ${self ? 'disabled' : ''}>${Object.entries(ROLES).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td><select data-lang="${esc(u.id)}" aria-label="Sprache">${Object.entries(LANGS).map(([k, l]) => `<option value="${k}" ${(u.lang || 'de') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
       <td>${self ? '<span class="mute">aktiv</span>' : `<button type="button" class="btn sm ${u.active ? 'danger' : ''}" data-toggle="${esc(u.id)}">${u.active ? 'Sperren' : 'Freigeben'}</button>`}</td></tr>`;
-  }).join('') || '<tr><td colspan="4" class="mute">Noch keine Benutzer.</td></tr>';
+  }).join('') || '<tr><td colspan="5" class="mute">Noch keine Benutzer.</td></tr>';
 }
 $('uBody').addEventListener('change', async e => {
+  const lid = e.target.dataset.lang;
+  if (lid) {
+    const { error } = await sb.from('profiles').update({ lang: e.target.value }).eq('id', lid);
+    $('iErr').textContent = error ? 'Änderung fehlgeschlagen.' : '';
+    $('iOk').textContent = error ? '' : 'Sprache geändert.';
+    if (!error && lid === me) store.set('lang', e.target.value);
+    loadUsers(); return;
+  }
   const id = e.target.dataset.role; if (!id) return;
   const { error } = await sb.from('profiles').update({ role: e.target.value }).eq('id', id);
   $('iErr').textContent = error ? 'Rolle konnte nicht geändert werden.' : '';
@@ -303,7 +366,7 @@ $('invForm').addEventListener('submit', async e => {
   // Die Einladungsfunktion kennt die neue Rolle noch nicht: als Reinigung einladen, dann Rolle setzen.
   const { data, error } = await sb.functions.invoke(INVITE_FUNCTION || 'invite-user', { body: { email, name: $('iName').value.trim(), role: role === 'facility' ? 'reinigung' : role, redirectTo: location.origin + location.pathname } });
   if (error || data?.error) { $('iErr').textContent = 'Einladung fehlgeschlagen: ' + (data?.error || error.message); return; }
-  if (role === 'facility') await sb.from('profiles').update({ role }).ilike('email', email);
+  await sb.from('profiles').update(role === 'facility' ? { role, lang: $('iLang').value } : { lang: $('iLang').value }).ilike('email', email);
   $('iOk').textContent = `Einladung an ${email} verschickt.`;
   $('iEmail').value = $('iName').value = '';
   loadUsers();
@@ -362,7 +425,7 @@ function showChanged(b) {
   const el = $('fChanged'); el.textContent = '';
   if (!b || !b.updated) return;
   const who = users.find(u => u.id === b.updatedBy) || (b.updatedBy === me ? profile : null);
-  el.textContent = 'Zuletzt geändert am ' + new Date(b.updated).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) + (who ? ' von ' + (who.name || who.email) : '');
+  el.textContent = L('Zuletzt geändert am ', 'Ostatnia zmiana: ') + new Date(b.updated).toLocaleString(LOC(), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Warsaw' }) + (who ? L(' von ', ', ') + (who.name || who.email) : '');
 }
 function readForm() { const o = {}; for (const k in F) o[k] = $(F[k]).value.trim(); ['adults', 'kids', 'price', 'paid'].forEach(k => o[k] = o[k] === '' ? 0 : +o[k]); return o; }
 function check(o) {
@@ -370,16 +433,16 @@ function check(o) {
   if (o.out <= o.in) return 'Die Abreise muss nach der Anreise liegen.';
   if (!o.name) return 'Bitte den Namen des Gastes eintragen.';
   const v = vById(o.villa);
-  if (o.adults + o.kids > +v.cap) return `${v.name} ist für höchstens ${v.cap} Personen ausgelegt.`;
+  if (o.adults + o.kids > +v.cap) return L(`${v.name} ist für höchstens ${v.cap} Personen ausgelegt.`, `${v.name} jest przeznaczona maksymalnie dla ${v.cap} osób.`);
   if (o.status !== 'storniert') {
     const g = gapOf(o.villa), c = bookings.find(b => b.id !== editing && active(b) && b.villa === o.villa && dn(b.in) < dn(o.out) + g && dn(b.out) + g > dn(o.in));
-    if (c) { const hard = c.in < o.out && c.out > o.in; return hard ? `Überschneidung mit ${c.name} (${dShort(c.in)} bis ${dShort(c.out)}) in ${v.name}.` : `${v.name} braucht ${g === 1 ? 'einen freien Tag' : g + ' freie Tage'} zwischen zwei Buchungen. Konflikt mit ${c.name} (${dShort(c.in)} bis ${dShort(c.out)}).`; }
+    if (c) { const hard = c.in < o.out && c.out > o.in; return hard ? L(`Überschneidung mit ${c.name} (${dShort(c.in)} bis ${dShort(c.out)}) in ${v.name}.`, `Kolizja z: ${c.name} (${dShort(c.in)} – ${dShort(c.out)}) w ${v.name}.`) : L(`${v.name} braucht ${g === 1 ? 'einen freien Tag' : g + ' freie Tage'} zwischen zwei Buchungen. Konflikt mit ${c.name} (${dShort(c.in)} bis ${dShort(c.out)}).`, `${v.name} wymaga ${g === 1 ? 'jednego wolnego dnia' : g + ' wolnych dni'} między rezerwacjami. Konflikt z: ${c.name} (${dShort(c.in)} – ${dShort(c.out)}).`); }
   }
   return '';
 }
 function updSum() {
   const o = readForm();
-  if (o.in && o.out && o.out > o.in) { const n = nights(o); $('fSum').textContent = `${n} ${n === 1 ? 'Nacht' : 'Nächte'}${o.price ? `, ${money(o.price / n)} pro Nacht, offen ${money(Math.max(0, o.price - o.paid))}` : ''}. Check-in ${dShort(o.in)} ab 15:00, Check-out ${dShort(o.out)} bis 11:00.`; }
+  if (o.in && o.out && o.out > o.in) { const n = nights(o); $('fSum').textContent = L(`${n} ${n === 1 ? 'Nacht' : 'Nächte'}${o.price ? `, ${money(o.price / n)} pro Nacht, offen ${money(Math.max(0, o.price - o.paid))}` : ''}. Check-in ${dShort(o.in)} ab 15:00, Check-out ${dShort(o.out)} bis 11:00.`, `${n} ${n === 1 ? 'noc' : 'nocy'}${o.price ? `, ${money(o.price / n)} za noc, do zapłaty ${money(Math.max(0, o.price - o.paid))}` : ''}. Zameldowanie ${dShort(o.in)} od 15:00, wymeldowanie ${dShort(o.out)} do 11:00.`); }
   else $('fSum').textContent = '';
 }
 function toast(msg, canUndo) {
@@ -418,7 +481,7 @@ $('fDel').addEventListener('click', async () => {
   const { error } = await sb.from('bookings').delete().eq('id', b.id);
   if (error) { toast('Löschen fehlgeschlagen.'); return; }
   undoRow = { id: b.id, ...toRow(b) };
-  toast(`Buchung von ${b.name} gelöscht.`, true); loadBookings();
+  toast(L(`Buchung von ${b.name} gelöscht.`, `Rezerwacja ${b.name} usunięta.`), true); loadBookings();
 });
 $('undo').addEventListener('click', async () => {
   if (!undoRow) return; const r = undoRow; undoRow = null; $('toast').hidden = true;
@@ -436,7 +499,7 @@ const XST = { angefragt: 'Angefragt', bestaetigt: 'Bestätigt', storniert: 'Stor
 const XPILL = { angefragt: 'anfrage', bestaetigt: 'bestaetigt', storniert: 'storniert' };
 function resOptions(sel, all) {
   const el = $(sel), keep = el.value;
-  el.innerHTML = (all ? '<option value="">Alle Ressourcen</option>' : '') + resources.filter(r => all || r.active).map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+  el.innerHTML = (all ? '<option value="">Alle Ressourcen</option>' : '') + resources.filter(r => all || r.active).map(r => `<option value="${esc(r.id)}">${esc(rName(r))}</option>`).join('');
   el.value = keep; if (!all && !el.value && resources[0]) el.value = resources[0].id;
 }
 function renderExtras() {
@@ -445,7 +508,7 @@ function renderExtras() {
   const rows = extras.filter(x => (past || x.day >= td) && (!rf || x.resource === rf)).sort((a, b) => (a.day + a.start < b.day + b.start ? -1 : 1));
   $('xBody').innerHTML = rows.map(x => {
     const tk = tasks.filter(k => k.extra === x.id), dn_ = tk.filter(k => k.done).length;
-    return `<tr data-extra="${esc(x.id)}" class="${x.status === 'storniert' ? 'cx' : ''}"><td>${dShort(x.day)}</td><td>${esc(x.start)} – ${esc(x.end)}</td><td>${esc(rById(x.resource).name)}</td><td>${esc(x.guest || '–')}<br><span class="mute">${x.persons} Pers.</span></td><td><span class="pill ${XPILL[x.status] || ''}">${XST[x.status] || ''}</span></td><td>${tk.length ? `${dn_} von ${tk.length} erledigt` : '<span class="mute">keine</span>'}</td><td class="num">${money(x.price)}</td></tr>`;
+    return `<tr data-extra="${esc(x.id)}" class="${x.status === 'storniert' ? 'cx' : ''}"><td>${dShort(x.day)}</td><td>${esc(x.start)} – ${esc(x.end)}</td><td>${esc(rName(rById(x.resource)))}</td><td>${esc(x.guest || '–')}<br><span class="mute">${x.persons} Pers.</span></td><td><span class="pill ${XPILL[x.status] || ''}">${XST[x.status] || ''}</span></td><td>${tk.length ? `${dn_} von ${tk.length} erledigt` : '<span class="mute">keine</span>'}</td><td class="num">${money(x.price)}</td></tr>`;
   }).join('') || '<tr><td colspan="7" class="mute">Keine Extras für diese Auswahl.</td></tr>';
 }
 const XF = { resource: 'xRes', status: 'xSt', day: 'xDay', persons: 'xPers', start: 'xFrom', end: 'xTo', booking: 'xBook', guest: 'xGuest', price: 'xPrice', note: 'xNote' };
@@ -475,11 +538,11 @@ function addMin(day, time, min) { const [h, m] = time.split(':').map(Number); co
 function xInfo() {
   const o = readExtra(), r = rById(o.resource);
   const tl = templates.filter(t => t.resource === o.resource);
-  $('xTasks').textContent = o.day && o.start && o.end && tl.length ? 'Aufgaben: ' + tl.map(t => { const d = addMin(o.day, t.anchor === 'start' ? o.start : o.end, t.offset_minutes); return `${t.title} (${d.toLocaleDateString('de-DE', { weekday: 'short' })} ${pad(d.getHours())}:${pad(d.getMinutes())})`; }).join(', ') : '';
+  $('xTasks').textContent = o.day && o.start && o.end && tl.length ? L('Aufgaben: ', 'Zadania: ') + tl.map(t => { const d = addMin(o.day, t.anchor === 'start' ? o.start : o.end, t.offset_minutes); return `${tTitle(t)} (${d.toLocaleDateString(LOC(), { weekday: 'short' })} ${pad(d.getHours())}:${pad(d.getMinutes())})`; }).join(', ') : '';
   let w = '';
   if (r.villa && o.day && o.status !== 'storniert') {
     const occ = bookings.some(b => active(b) && b.villa === r.villa && b.in <= o.day && b.out > o.day);
-    if (!occ) w = `Hinweis: ${vById(r.villa).name} ist an diesem Abend nicht belegt.`;
+    if (!occ) w = L(`Hinweis: ${vById(r.villa).name} ist an diesem Abend nicht belegt.`, `Uwaga: ${vById(r.villa).name} nie jest zajęta tego wieczoru.`);
   }
   $('xWarn').textContent = w;
 }
@@ -489,7 +552,7 @@ function checkExtra(o) {
   if (o.end <= o.start) return 'Das Ende muss nach dem Beginn liegen.';
   if (o.status !== 'storniert') {
     const c = extras.find(x => x.id !== xEditing && x.status !== 'storniert' && x.resource === o.resource && x.day === o.day && x.start < o.end && x.end > o.start);
-    if (c) return `${rById(o.resource).name} ist von ${c.start} bis ${c.end} schon gebucht${c.guest ? ' (' + c.guest + ')' : ''}.`;
+    if (c) return L(`${rName(rById(o.resource))} ist von ${c.start} bis ${c.end} schon gebucht${c.guest ? ' (' + c.guest + ')' : ''}.`, `${rName(rById(o.resource))} jest już zarezerwowana od ${c.start} do ${c.end}${c.guest ? ' (' + c.guest + ')' : ''}.`);
   }
   return '';
 }
@@ -541,7 +604,7 @@ function taskRow(k) {
   const x = extras.find(y => y.id === k.extra), late = !k.done && k.due < fdt(nowP());
   const who = k.done ? (users.find(u => u.id === k.doneBy) || (k.doneBy === me ? profile : null)) : null;
   const d = pd(k.due.slice(0, 10));
-  return `<label class="task${k.done ? ' done' : ''}${late ? ' late' : ''}"><input type="checkbox" data-task="${esc(k.id)}" ${k.done ? 'checked' : ''}><span class="tm">${esc(k.due.slice(11, 16))}</span><span class="tt">${esc(k.title)}<small>${esc(rById(k.resource).name)}${x ? ' · ' + esc(x.guest || 'ohne Name') + ', ' + esc(x.start) + '–' + esc(x.end) : ''} · ${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}${k.done ? ' · erledigt' + (who ? ' von ' + esc(who.name || who.email) : '') : ''}</small></span></label>`;
+  return `<label class="task${k.done ? ' done' : ''}${late ? ' late' : ''}"><input type="checkbox" data-task="${esc(k.id)}" ${k.done ? 'checked' : ''}><span class="tm">${esc(k.due.slice(11, 16))}</span><span class="tt" data-notr>${esc(tTitle(k))}<small>${esc(rName(rById(k.resource)))}${x ? ' · ' + esc(x.guest || L('ohne Name', 'bez nazwiska')) + ', ' + esc(x.start) + '–' + esc(x.end) : ''} · ${d.toLocaleDateString(LOC(), { weekday: 'short', day: '2-digit', month: '2-digit' })}${k.done ? L(' · erledigt', ' · wykonane') + (who ? L(' von ', ': ') + esc(who.name || who.email) : '') : ''}</small></span></label>`;
 }
 $('tGroups').addEventListener('change', async e => {
   const id = e.target.dataset.task; if (!id) return;
@@ -556,11 +619,11 @@ $('tGroups').addEventListener('change', async e => {
 /* ---------- Ressourcen-Einstellungen ---------- */
 function tplRow(t) {
   const h = Math.abs(+t.offset_minutes || 0) / 60;
-  return `<div class="trow"><input value="${esc(t.title)}" aria-label="Aufgabe" data-f="title"><input type="number" min="0" max="72" step="0.5" value="${h}" aria-label="Stunden" data-f="h"><select aria-label="Bezug" data-f="anchor"><option value="start" ${t.anchor === 'start' ? 'selected' : ''}>Std. vor Beginn</option><option value="end" ${t.anchor === 'end' ? 'selected' : ''}>Std. nach Ende</option></select><button type="button" data-rm aria-label="Aufgabe entfernen">✕</button></div>`;
+  return `<div class="trow"><input value="${esc(t.title)}" aria-label="Aufgabe (Deutsch)" placeholder="Aufgabe (Deutsch)" data-f="title"><input value="${esc(t.title_pl || '')}" aria-label="Aufgabe (Polnisch)" placeholder="Aufgabe (Polnisch)" data-f="title_pl"><input type="number" min="0" max="72" step="0.5" value="${h}" aria-label="Stunden" title="Stunden" data-f="h"><select aria-label="Bezug" data-f="anchor"><option value="start" ${t.anchor === 'start' ? 'selected' : ''}>Std. vor Beginn</option><option value="end" ${t.anchor === 'end' ? 'selected' : ''}>Std. nach Ende</option></select><button type="button" data-rm aria-label="Aufgabe entfernen">✕</button></div>`;
 }
 function renderResources() {
   $('rset').innerHTML = resources.map(r => `<div class="card rs" data-res="${esc(r.id)}">
-    <h3>${esc(r.name)}</h3><p class="mute" style="font-size:14px;margin:0 0 10px">${r.villa ? esc(vById(r.villa).name) : 'Gehört zu keiner Villa'}${r.active ? '' : ' · deaktiviert'}</p>
+    <h3>${esc(rName(r))}</h3><p class="mute" style="font-size:14px;margin:0 0 10px">${r.villa ? esc(vById(r.villa).name) : 'Gehört zu keiner Villa'}${r.active ? '' : ' · ' + L('deaktiviert', 'wyłączony')}</p>
     <div data-tpls>${templates.filter(t => t.resource === r.id).map(tplRow).join('')}</div>
     ${canAdmin ? `<div class="filters"><button type="button" class="btn sm" data-add>+ Aufgabe</button><button type="button" class="btn sm pri" data-save>Speichern</button><span class="mute" data-msg></span></div>` : ''}
   </div>`).join('');
@@ -575,7 +638,7 @@ $('rset').addEventListener('click', async e => {
     const rows = [...card.querySelectorAll('.trow')].map((row, i) => {
       const f = n => row.querySelector(`[data-f="${n}"]`).value;
       const mins = Math.round((+f('h') || 0) * 60);
-      return { resource: id, title: f('title').trim(), anchor: f('anchor'), offset_minutes: f('anchor') === 'start' ? -mins : mins, sort: i + 1 };
+      return { resource: id, title: f('title').trim(), title_pl: f('title_pl').trim() || null, anchor: f('anchor'), offset_minutes: f('anchor') === 'start' ? -mins : mins, sort: i + 1 };
     }).filter(t => t.title);
     const del = await sb.from('task_templates').delete().eq('resource', id);
     const ins = rows.length ? await sb.from('task_templates').insert(rows) : { error: null };

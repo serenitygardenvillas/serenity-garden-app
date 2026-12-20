@@ -136,7 +136,7 @@ tr.cx td{color:var(--mute)}
 #app[hidden],.auth[hidden]{display:none}
 .hdr-r{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
 .logout{background:none;border:1px solid #9fc2ae;color:#fff;border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;font:500 15px Inter,sans-serif}
-.inv{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.5fr) minmax(0,1fr) auto;gap:10px;align-items:end}
+.inv{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:end}
 @media(max-width:700px){.inv{grid-template-columns:minmax(0,1fr)}}
 .inv label span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
 td select{width:auto}
@@ -154,6 +154,6 @@ td select{width:auto}
 .task.done .tt{color:var(--mute);text-decoration:line-through}
 .task.late .tm{color:#c23a1c}
 .rs h3{margin-bottom:6px}
-.trow{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,130px) 44px;gap:8px;align-items:center;margin-bottom:8px}
+.trow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 64px minmax(0,130px) 44px;gap:8px;align-items:center;margin-bottom:8px}
 .trow button{min-height:44px;border:1px solid var(--line);background:var(--card);color:#c23a1c;border-radius:10px;cursor:pointer}
-@media(max-width:480px){.trow{grid-template-columns:minmax(0,1fr) 64px;}.trow select{grid-column:1}}
+@media(max-width:700px){.trow{grid-template-columns:minmax(0,1fr) 64px 44px;padding-bottom:8px;border-bottom:1px solid var(--line)}.trow [data-f=title],.trow [data-f=title_pl],.trow select{grid-column:1/-1}}

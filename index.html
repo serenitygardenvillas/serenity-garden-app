@@ -43,6 +43,7 @@
     </div>
     <div class="hdr-r">
       <button class="newbtn" id="newBtn" type="button">+ Neue Buchung</button>
+      <button class="logout" id="previewBtn" type="button" hidden>Vorschau auf Polnisch</button>
       <button class="logout" id="logout" type="button">Abmelden</button>
     </div>
   </div>
@@ -179,11 +180,12 @@
       <label><span>E-Mail</span><input type="email" id="iEmail" required></label>
       <label><span>Name</span><input id="iName"></label>
       <label><span>Rolle</span><select id="iRole"><option value="rezeption">Rezeption</option><option value="facility">Facility Management</option><option value="reinigung">Reinigung</option><option value="admin">Admin</option></select></label>
+      <label><span>Sprache</span><select id="iLang"><option value="pl">Polnisch</option><option value="de">Deutsch</option></select></label>
       <button class="btn pri" type="submit">Einladen</button>
     </form>
     <p class="err" id="iErr" role="alert"></p><p class="ok" id="iOk"></p>
     <div class="scroll" style="margin-top:14px"><table class="stack">
-      <thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Zugang</th></tr></thead>
+      <thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Sprache</th><th>Zugang</th></tr></thead>
       <tbody id="uBody"></tbody>
     </table></div>
     <div class="assume" style="margin-top:20px">
@@ -225,7 +227,7 @@
       <label><span>Bereits bezahlt (PLN)</span><input type="number" id="fPaid" min="0" step="10"></label>
       <label class="full"><span>Notizen (Ankunftszeit, Wünsche, Haustiere …)</span><textarea id="fNote"></textarea></label>
     </div>
-    <datalist id="countries"><option>Polen</option><option>Deutschland</option><option>Tschechien</option><option>Niederlande</option><option>Österreich</option><option>Schweiz</option><option>Vereinigtes Königreich</option></datalist>
+    <datalist id="countries" data-notr><option>Polen</option><option>Deutschland</option><option>Tschechien</option><option>Niederlande</option><option>Österreich</option><option>Schweiz</option><option>Vereinigtes Königreich</option></datalist>
     <p class="sum" id="fSum"></p>
     <p class="sum" id="fChanged"></p>
     <p class="err" id="fErr" role="alert"></p>
