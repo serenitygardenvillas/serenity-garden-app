@@ -52,6 +52,8 @@
       <a href="#kalender">Kalender</a>
       <a href="#buchungen">Buchungen</a>
       <a href="#gaeste">Gäste</a>
+      <a href="#extras">Extras</a>
+      <a href="#aufgaben">Aufgaben</a>
       <a href="#einstellungen">Einstellungen</a>
       <a href="#benutzer" id="navUsers" hidden>Benutzer</a>
     </nav>
@@ -118,6 +120,33 @@
     <p class="mute" style="font-size:14px">Die Gästeliste entsteht automatisch aus den Buchungen (zusammengeführt über E-Mail, sonst Name). Ein Klick zeigt alle Buchungen des Gastes.</p>
   </section>
 
+  <section id="v-extras" hidden>
+    <div class="row">
+      <h2>Extras</h2>
+      <div class="filters">
+        <select id="xFilter" aria-label="Ressource filtern"></select>
+        <label class="chk"><input type="checkbox" id="xPast"> Vergangene zeigen</label>
+        <button class="btn pri" id="xNew" type="button">+ Extra buchen</button>
+      </div>
+    </div>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Datum</th><th>Zeit</th><th>Ressource</th><th>Gast</th><th>Status</th><th>Aufgaben</th><th class="num">Preis</th></tr></thead>
+      <tbody id="xBody"></tbody>
+    </table></div>
+    <p class="mute" style="font-size:14px">Zu jedem Extra erzeugt die App automatisch die Aufgaben aus den Vorlagen (Einstellungen). Alle Zeiten sind Ortszeit Polen.</p>
+  </section>
+
+  <section id="v-aufgaben" hidden>
+    <div class="row">
+      <h2>Aufgaben</h2>
+      <div class="filters">
+        <select id="tFilter" aria-label="Ressource filtern"></select>
+        <label class="chk"><input type="checkbox" id="tDone"> Erledigte zeigen</label>
+      </div>
+    </div>
+    <div id="tGroups"></div>
+  </section>
+
   <section id="v-einstellungen" hidden>
     <div class="grid3">
       <div class="card">
@@ -139,6 +168,9 @@
         </ul>
       </div>
     </div>
+    <h2 style="margin:32px 0 6px">Ressourcen und Aufgaben-Vorlagen</h2>
+    <p class="mute" style="margin:0 0 14px">Aus diesen Vorlagen entstehen bei jeder Extra-Buchung die Aufgaben. Änderungen gelten für neue und geänderte Buchungen.</p>
+    <div class="grid3" id="rset"></div>
   </section>
 
   <section id="v-benutzer" hidden>
@@ -146,7 +178,7 @@
     <form class="card inv" id="invForm" novalidate>
       <label><span>E-Mail</span><input type="email" id="iEmail" required></label>
       <label><span>Name</span><input id="iName"></label>
-      <label><span>Rolle</span><select id="iRole"><option value="rezeption">Rezeption</option><option value="reinigung">Reinigung</option><option value="admin">Admin</option></select></label>
+      <label><span>Rolle</span><select id="iRole"><option value="rezeption">Rezeption</option><option value="facility">Facility Management</option><option value="reinigung">Reinigung</option><option value="admin">Admin</option></select></label>
       <button class="btn pri" type="submit">Einladen</button>
     </form>
     <p class="err" id="iErr" role="alert"></p><p class="ok" id="iOk"></p>
@@ -158,8 +190,9 @@
       <h3>Rollen</h3>
       <ul>
         <li><b>Admin</b>: alles, dazu Benutzer einladen, Rollen ändern und Villen-Einstellungen.</li>
-        <li><b>Rezeption</b>: Buchungen anlegen, bearbeiten und löschen.</li>
-        <li><b>Reinigung</b>: sieht Kalender und Buchungen, kann nichts ändern.</li>
+        <li><b>Rezeption</b>: Buchungen und Extras anlegen, bearbeiten und löschen.</li>
+        <li><b>Facility Management</b>: sieht alle Buchungen, bucht und ändert Extras (Sauna, Hot Pot, Jacuzzi) und hakt Aufgaben ab.</li>
+        <li><b>Reinigung</b>: sieht Kalender und Buchungen und hakt Aufgaben ab.</li>
         <li>„Gesperrt“ nimmt einer Person sofort jeden Zugriff, ohne das Konto zu löschen.</li>
       </ul>
     </div>
@@ -199,6 +232,31 @@
     <div class="acts">
       <button class="btn danger" type="button" id="fDel">Löschen</button>
       <div><button class="btn" type="button" id="fCancel">Abbrechen</button><button class="btn pri" type="submit">Speichern</button></div>
+    </div>
+  </form>
+</div>
+
+<div class="dlg" id="xdlg" hidden>
+  <form id="xform" novalidate>
+    <div class="row" style="margin:0"><h2 id="xTitle">Extra buchen</h2><button class="btn sm" type="button" id="xClose">Schließen</button></div>
+    <div class="fg">
+      <label><span>Ressource</span><select id="xRes"></select></label>
+      <label><span>Status</span><select id="xSt"><option value="bestaetigt">Bestätigt</option><option value="angefragt">Angefragt</option><option value="storniert">Storniert</option></select></label>
+      <label><span>Datum</span><input type="date" id="xDay" required></label>
+      <label><span>Personen</span><input type="number" id="xPers" min="0" max="30" value="2"></label>
+      <label><span>Von</span><input type="time" id="xFrom" step="900" required></label>
+      <label><span>Bis</span><input type="time" id="xTo" step="900" required></label>
+      <label class="full"><span>Zu Villenbuchung (optional)</span><select id="xBook"></select></label>
+      <label><span>Name des Gastes</span><input id="xGuest" autocomplete="off"></label>
+      <label><span>Preis (PLN)</span><input type="number" id="xPrice" min="0" step="10"></label>
+      <label class="full"><span>Notizen</span><textarea id="xNote"></textarea></label>
+    </div>
+    <p class="sum" id="xTasks"></p>
+    <p class="sum" id="xWarn" style="color:#a3561a"></p>
+    <p class="err" id="xErr" role="alert"></p>
+    <div class="acts">
+      <button class="btn danger" type="button" id="xDel">Löschen</button>
+      <div><button class="btn" type="button" id="xCancel">Abbrechen</button><button class="btn pri" type="submit">Speichern</button></div>
     </div>
   </form>
 </div>

@@ -19,15 +19,19 @@ const dShort = s => pd(s).toLocaleDateString('de-DE', { weekday: 'short', day: '
 const money = n => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'PLN', maximumFractionDigits: 0 }).format(+n || 0);
 const ST = { anfrage: 'Anfrage', bestaetigt: 'Bestätigt', angezahlt: 'Angezahlt', bezahlt: 'Bezahlt', storniert: 'Storniert' };
 const CH = { direkt: 'Direkt', booking: 'Booking.com', airbnb: 'Airbnb', telefon: 'Telefon/E-Mail' };
-const ROLES = { admin: 'Admin', rezeption: 'Rezeption', reinigung: 'Reinigung' };
+const ROLES = { admin: 'Admin', rezeption: 'Rezeption', facility: 'Facility Management', reinigung: 'Reinigung' };
 const COLORS = ['#4f8a5b', '#3b78a8', '#c27a1f'];
-const today = () => fd(new Date());
+// Alle Tage und Uhrzeiten gelten in Ortszeit Polen, egal wo man die App öffnet.
+const nowP = () => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Warsaw', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value])); return new Date(+p.year, p.month - 1, +p.day, +p.hour, +p.minute); };
+const fdt = d => fd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+const today = () => fd(nowP());
 
 /* ---------- Zustand ---------- */
-let me = null, profile = null, canWrite = false, canAdmin = false;
+let me = null, profile = null, canWrite = false, canAdmin = false, canExtras = false;
+let resources = [], templates = [], extras = [], tasks = [], xEditing = null, xDelArmed = false;
 let villas = [], bookings = [], users = [], loaded = false;
 let editing = null, undoRow = null, toastT = null, delArmed = false, channel = null;
-let month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let month = new Date(nowP().getFullYear(), nowP().getMonth(), 1);
 
 const vById = id => villas.find(v => v.id === id) || { id, name: id, cap: 6, gap: 0 };
 const gapOf = id => Math.max(0, +vById(id).gap || 0);
@@ -50,6 +54,28 @@ async function loadBookings() {
   if (!$('dlg').hidden && editing && !bookings.some(b => b.id === editing)) closeForm();
   render();
 }
+const extraFromRow = r => ({ id: r.id, resource: r.resource, booking: r.booking || '', day: r.day, start: String(r.start_time).slice(0, 5), end: String(r.end_time).slice(0, 5), guest: r.guest_name || '', persons: r.persons, price: +r.price || 0, status: r.status, note: r.note || '' });
+const extraToRow = o => ({ resource: o.resource, booking: o.booking || null, day: o.day, start_time: o.start, end_time: o.end, guest_name: o.guest || null, persons: o.persons, price: o.price, status: o.status, note: o.note || null });
+const taskFromRow = r => ({ id: r.id, extra: r.extra, resource: r.resource, title: r.title, due: String(r.due_at).slice(0, 16), done: r.done, doneAt: r.done_at, doneBy: r.done_by, sort: r.sort });
+let extrasTimer = null;
+function loadExtras() {
+  clearTimeout(extrasTimer);
+  return new Promise(res => { extrasTimer = setTimeout(async () => {
+    const [a, b, c, d] = await Promise.all([
+      sb.from('resources').select('*').order('sort'),
+      sb.from('task_templates').select('*').order('sort'),
+      sb.from('extras').select('*').order('day').order('start_time'),
+      sb.from('tasks').select('*').order('due_at')
+    ]);
+    if (!a.error) resources = a.data;
+    if (!b.error) templates = b.data;
+    if (!c.error) extras = c.data.map(extraFromRow);
+    if (!d.error) tasks = d.data.map(taskFromRow);
+    if (!$('xdlg').hidden && xEditing && !extras.some(x => x.id === xEditing)) closeExtra();
+    render(); res();
+  }, 150); });
+}
+const rById = id => resources.find(r => r.id === id) || { id, name: id };
 async function loadUsers() {
   if (!canAdmin) return;
   const { data } = await sb.from('profiles').select('*').order('name');
@@ -76,6 +102,8 @@ async function startApp(session) {
   }
   canAdmin = profile.role === 'admin';
   canWrite = canAdmin || profile.role === 'rezeption';
+  canExtras = canWrite || profile.role === 'facility';
+  $('xNew').hidden = !canExtras;
   document.body.classList.toggle('ro', !canWrite);
   $('who').textContent = (profile.name || profile.email) + ' · ' + ROLES[profile.role];
   $('navUsers').hidden = !canAdmin;
@@ -83,12 +111,16 @@ async function startApp(session) {
   $('authBox').hidden = true; $('app').hidden = false;
   await loadVillas();
   route();
-  await loadBookings();
+  await Promise.all([loadBookings(), loadExtras()]);
   loadUsers();
   if (!channel) {
     channel = sb.channel('aenderungen')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, loadBookings)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'villas' }, () => loadVillas().then(render))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'extras' }, loadExtras)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, loadExtras)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'resources' }, loadExtras)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'task_templates' }, loadExtras)
       .subscribe();
   }
 }
@@ -170,14 +202,14 @@ function item(b, key, sub) {
 }
 const open = b => Math.max(0, (+b.price || 0) - (+b.paid || 0));
 function renderOverview() {
-  const t = new Date(), td = today(), in7 = fd(addD(t, 7));
+  const t = nowP(), td = today(), in7 = fd(addD(t, 7));
   $('todayTitle').textContent = 'Heute, ' + t.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   timeline($('tl14'), addD(t, -1), 15);
   const act = bookings.filter(active);
   const occNow = villas.filter(v => act.some(b => b.villa === v.id && b.in <= td && b.out > td)).length;
   const arrT = act.filter(b => b.in === td).length, depT = act.filter(b => b.out === td).length;
   const ms = new Date(t.getFullYear(), t.getMonth(), 1), mn = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
-  $('kpis').innerHTML = kpis([[occNow + ' von ' + villas.length, 'Villen heute belegt'], [arrT, 'Anreisen heute', arrT > 0], [depT, 'Abreisen heute', depT > 0], [occupancy(ms, mn) + ' %', 'Auslastung ' + t.toLocaleDateString('de-DE', { month: 'long' })]]);
+  $('kpis').innerHTML = kpis([[occNow + ' von ' + villas.length, 'Villen heute belegt'], [arrT, 'Anreisen heute', arrT > 0], [depT, 'Abreisen heute', depT > 0], [occupancy(ms, mn) + ' %', 'Auslastung ' + t.toLocaleDateString('de-DE', { month: 'long' })], [tasks.filter(k => !k.done && k.due.slice(0, 10) <= td).length, 'Aufgaben heute offen', tasks.some(k => !k.done && k.due.slice(0, 10) <= td)]]);
   $('villaCards').innerHTML = villas.map(v => {
     const mine = act.filter(b => b.villa === v.id).sort((a, b) => a.in < b.in ? -1 : 1);
     const cur = mine.find(b => b.in <= td && b.out > td), next = mine.find(b => b !== cur && b.in >= td);
@@ -267,15 +299,18 @@ $('invForm').addEventListener('submit', async e => {
   e.preventDefault(); $('iErr').textContent = ''; $('iOk').textContent = '';
   const email = $('iEmail').value.trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { $('iErr').textContent = 'Bitte eine gültige E-Mail eintragen.'; return; }
-  const { data, error } = await sb.functions.invoke(INVITE_FUNCTION || 'invite-user', { body: { email, name: $('iName').value.trim(), role: $('iRole').value, redirectTo: location.origin + location.pathname } });
+  const role = $('iRole').value;
+  // Die Einladungsfunktion kennt die neue Rolle noch nicht: als Reinigung einladen, dann Rolle setzen.
+  const { data, error } = await sb.functions.invoke(INVITE_FUNCTION || 'invite-user', { body: { email, name: $('iName').value.trim(), role: role === 'facility' ? 'reinigung' : role, redirectTo: location.origin + location.pathname } });
   if (error || data?.error) { $('iErr').textContent = 'Einladung fehlgeschlagen: ' + (data?.error || error.message); return; }
+  if (role === 'facility') await sb.from('profiles').update({ role }).ilike('email', email);
   $('iOk').textContent = `Einladung an ${email} verschickt.`;
   $('iEmail').value = $('iName').value = '';
   loadUsers();
 });
 
 /* ---------- Status / Routing ---------- */
-const VIEWS = ['uebersicht', 'kalender', 'buchungen', 'gaeste', 'einstellungen', 'benutzer'];
+const VIEWS = ['uebersicht', 'kalender', 'buchungen', 'gaeste', 'extras', 'aufgaben', 'einstellungen', 'benutzer'];
 let view = 'uebersicht';
 function setStatus(kind) {
   const s = $('status');
@@ -292,7 +327,10 @@ function render() {
   if (view === 'kalender') renderMonth();
   if (view === 'buchungen') renderBookings();
   if (view === 'gaeste') renderGuests();
+  if (view === 'extras') renderExtras();
+  if (view === 'aufgaben') renderTasks();
   if (view === 'einstellungen' && !document.activeElement?.closest?.('#vset')) renderSettings();
+  if (view === 'einstellungen' && !document.activeElement?.closest?.('#rset')) renderResources();
   if (view === 'benutzer') renderUsers();
 }
 function route() {
@@ -309,7 +347,7 @@ const F = { villa: 'fVillaSel', status: 'fSt', in: 'fIn', out: 'fOut', name: 'fN
 function openForm(b, preset) {
   editing = b ? b.id : null; delArmed = false;
   $('fVillaSel').innerHTML = villas.map(v => `<option value="${esc(v.id)}">${esc(v.name)} (max. ${+v.cap})</option>`).join('');
-  const t = new Date();
+  const t = nowP();
   const d = b || { villa: villas[0]?.id, status: 'bestaetigt', in: fd(t), out: fd(addD(t, 3)), channel: 'direkt', adults: 2, kids: 0, ...preset };
   for (const k in F) $(F[k]).value = d[k] ?? '';
   $('fTitle').textContent = b ? (canWrite ? 'Buchung bearbeiten' : 'Buchung') : 'Neue Buchung';
@@ -389,6 +427,160 @@ $('undo').addEventListener('click', async () => {
 });
 $('prevM').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); render(); });
 $('nextM').addEventListener('click', () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); render(); });
-$('thisM').addEventListener('click', () => { month = new Date(new Date().getFullYear(), new Date().getMonth(), 1); render(); });
+$('thisM').addEventListener('click', () => { month = new Date(nowP().getFullYear(), nowP().getMonth(), 1); render(); });
 ['q', 'fStatus', 'fPast', 'fVilla'].forEach(id => $(id).addEventListener('input', renderBookings));
 $('gq').addEventListener('input', renderGuests);
+
+/* ---------- Extras ---------- */
+const XST = { angefragt: 'Angefragt', bestaetigt: 'Bestätigt', storniert: 'Storniert' };
+const XPILL = { angefragt: 'anfrage', bestaetigt: 'bestaetigt', storniert: 'storniert' };
+function resOptions(sel, all) {
+  const el = $(sel), keep = el.value;
+  el.innerHTML = (all ? '<option value="">Alle Ressourcen</option>' : '') + resources.filter(r => all || r.active).map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+  el.value = keep; if (!all && !el.value && resources[0]) el.value = resources[0].id;
+}
+function renderExtras() {
+  resOptions('xFilter', true);
+  const rf = $('xFilter').value, past = $('xPast').checked, td = today();
+  const rows = extras.filter(x => (past || x.day >= td) && (!rf || x.resource === rf)).sort((a, b) => (a.day + a.start < b.day + b.start ? -1 : 1));
+  $('xBody').innerHTML = rows.map(x => {
+    const tk = tasks.filter(k => k.extra === x.id), dn_ = tk.filter(k => k.done).length;
+    return `<tr data-extra="${esc(x.id)}" class="${x.status === 'storniert' ? 'cx' : ''}"><td>${dShort(x.day)}</td><td>${esc(x.start)} – ${esc(x.end)}</td><td>${esc(rById(x.resource).name)}</td><td>${esc(x.guest || '–')}<br><span class="mute">${x.persons} Pers.</span></td><td><span class="pill ${XPILL[x.status] || ''}">${XST[x.status] || ''}</span></td><td>${tk.length ? `${dn_} von ${tk.length} erledigt` : '<span class="mute">keine</span>'}</td><td class="num">${money(x.price)}</td></tr>`;
+  }).join('') || '<tr><td colspan="7" class="mute">Keine Extras für diese Auswahl.</td></tr>';
+}
+const XF = { resource: 'xRes', status: 'xSt', day: 'xDay', persons: 'xPers', start: 'xFrom', end: 'xTo', booking: 'xBook', guest: 'xGuest', price: 'xPrice', note: 'xNote' };
+function bookOptions(day, keep) {
+  const list = bookings.filter(b => active(b) && b.in <= day && b.out >= day);
+  $('xBook').innerHTML = '<option value="">Keine (externer Gast)</option>' + list.map(b => `<option value="${esc(b.id)}">${esc(b.name)} · ${esc(vById(b.villa).name)} (${dShort(b.in)} – ${dShort(b.out)})</option>`).join('');
+  $('xBook').value = list.some(b => b.id === keep) ? keep : '';
+}
+function openExtra(x, preset) {
+  xEditing = x ? x.id : null; xDelArmed = false;
+  resOptions('xRes', false);
+  const d = x || { status: 'bestaetigt', day: today(), start: '18:00', end: '21:00', persons: 2, price: 0, ...preset };
+  for (const k in XF) if (k !== 'booking') $(XF[k]).value = d[k] ?? '';
+  if (d.resource) $('xRes').value = d.resource;
+  bookOptions(d.day, d.booking);
+  $('xTitle').textContent = x ? 'Extra bearbeiten' : 'Extra buchen';
+  $('xDel').hidden = !x; $('xDel').textContent = 'Löschen';
+  $('xErr').textContent = '';
+  $('xform').querySelectorAll('input,select,textarea').forEach(el => el.disabled = !canExtras);
+  $('xform').querySelector('[type=submit]').hidden = !canExtras; $('xDel').hidden = !x || !canExtras;
+  $('xdlg').hidden = false; xInfo();
+  setTimeout(() => $('xClose').focus(), 0);
+}
+function closeExtra() { $('xdlg').hidden = true; xEditing = null; }
+function readExtra() { const o = {}; for (const k in XF) o[k] = $(XF[k]).value.trim(); o.persons = +o.persons || 0; o.price = +o.price || 0; return o; }
+function addMin(day, time, min) { const [h, m] = time.split(':').map(Number); const d = pd(day); d.setHours(h, m + min); return d; }
+function xInfo() {
+  const o = readExtra(), r = rById(o.resource);
+  const tl = templates.filter(t => t.resource === o.resource);
+  $('xTasks').textContent = o.day && o.start && o.end && tl.length ? 'Aufgaben: ' + tl.map(t => { const d = addMin(o.day, t.anchor === 'start' ? o.start : o.end, t.offset_minutes); return `${t.title} (${d.toLocaleDateString('de-DE', { weekday: 'short' })} ${pad(d.getHours())}:${pad(d.getMinutes())})`; }).join(', ') : '';
+  let w = '';
+  if (r.villa && o.day && o.status !== 'storniert') {
+    const occ = bookings.some(b => active(b) && b.villa === r.villa && b.in <= o.day && b.out > o.day);
+    if (!occ) w = `Hinweis: ${vById(r.villa).name} ist an diesem Abend nicht belegt.`;
+  }
+  $('xWarn').textContent = w;
+}
+function checkExtra(o) {
+  if (!o.resource) return 'Bitte eine Ressource wählen.';
+  if (!o.day || !o.start || !o.end) return 'Bitte Datum, Beginn und Ende angeben.';
+  if (o.end <= o.start) return 'Das Ende muss nach dem Beginn liegen.';
+  if (o.status !== 'storniert') {
+    const c = extras.find(x => x.id !== xEditing && x.status !== 'storniert' && x.resource === o.resource && x.day === o.day && x.start < o.end && x.end > o.start);
+    if (c) return `${rById(o.resource).name} ist von ${c.start} bis ${c.end} schon gebucht${c.guest ? ' (' + c.guest + ')' : ''}.`;
+  }
+  return '';
+}
+$('xNew').addEventListener('click', () => openExtra(null, { resource: $('xFilter').value || undefined }));
+$('xClose').addEventListener('click', closeExtra); $('xCancel').addEventListener('click', closeExtra);
+$('xdlg').addEventListener('click', e => { if (e.target === $('xdlg')) closeExtra(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('xdlg').hidden) closeExtra(); });
+$('xform').addEventListener('input', () => { xInfo(); $('xErr').textContent = ''; });
+$('xDay').addEventListener('change', () => bookOptions($('xDay').value, $('xBook').value));
+$('xBook').addEventListener('change', () => { const b = bookings.find(x => x.id === $('xBook').value); if (b && !$('xGuest').value.trim()) $('xGuest').value = b.name; });
+$('xform').addEventListener('submit', async e => {
+  e.preventDefault(); if (!canExtras) return;
+  const o = readExtra(), err = checkExtra(o);
+  if (err) { $('xErr').textContent = err; return; }
+  const q = xEditing ? sb.from('extras').update(extraToRow(o)).eq('id', xEditing) : sb.from('extras').insert(extraToRow(o));
+  const { error } = await q;
+  if (error) { $('xErr').textContent = error.message || 'Speichern fehlgeschlagen.'; return; }
+  closeExtra(); loadExtras();
+});
+$('xDel').addEventListener('click', async () => {
+  if (!xDelArmed) { xDelArmed = true; $('xDel').textContent = 'Wirklich löschen?'; return; }
+  const id = xEditing; closeExtra();
+  const { error } = await sb.from('extras').delete().eq('id', id);
+  toast(error ? 'Löschen fehlgeschlagen.' : 'Extra gelöscht.'); loadExtras();
+});
+$('xBody').addEventListener('click', e => { const tr = e.target.closest('[data-extra]'); if (tr) { const x = extras.find(y => y.id === tr.dataset.extra); if (x) openExtra(x); } });
+['xFilter', 'xPast'].forEach(id => $(id).addEventListener('input', renderExtras));
+
+/* ---------- Aufgaben ---------- */
+function renderTasks() {
+  resOptions('tFilter', true);
+  const rf = $('tFilter').value, showDone = $('tDone').checked;
+  const now = nowP(), nowS = fdt(now), td = fd(now), tm = fd(addD(now, 1)), wk = fd(addD(now, 8));
+  const list = tasks.filter(k => (!rf || k.resource === rf) && (showDone || !k.done)).sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : a.sort - b.sort);
+  const groups = [
+    ['Überfällig', 'late', k => !k.done && k.due < nowS && k.due.slice(0, 10) < td],
+    ['Heute', '', k => k.due.slice(0, 10) === td],
+    ['Morgen', '', k => k.due.slice(0, 10) === tm],
+    ['Nächste Tage', '', k => k.due.slice(0, 10) > tm && k.due.slice(0, 10) < wk]
+  ];
+  if (showDone) groups.unshift(['Erledigt, vergangen', '', k => k.done && k.due.slice(0, 10) < td]);
+  const html = groups.map(([title, cls, f]) => {
+    const items = list.filter(f); if (!items.length && title !== 'Heute') return '';
+    return `<div class="tgrp ${cls}"><h3>${title} <small>${items.filter(k => !k.done).length} offen</small></h3>${items.map(taskRow).join('') || '<p class="empty">Heute steht nichts an.</p>'}</div>`;
+  }).join('');
+  $('tGroups').innerHTML = html;
+}
+function taskRow(k) {
+  const x = extras.find(y => y.id === k.extra), late = !k.done && k.due < fdt(nowP());
+  const who = k.done ? (users.find(u => u.id === k.doneBy) || (k.doneBy === me ? profile : null)) : null;
+  const d = pd(k.due.slice(0, 10));
+  return `<label class="task${k.done ? ' done' : ''}${late ? ' late' : ''}"><input type="checkbox" data-task="${esc(k.id)}" ${k.done ? 'checked' : ''}><span class="tm">${esc(k.due.slice(11, 16))}</span><span class="tt">${esc(k.title)}<small>${esc(rById(k.resource).name)}${x ? ' · ' + esc(x.guest || 'ohne Name') + ', ' + esc(x.start) + '–' + esc(x.end) : ''} · ${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}${k.done ? ' · erledigt' + (who ? ' von ' + esc(who.name || who.email) : '') : ''}</small></span></label>`;
+}
+$('tGroups').addEventListener('change', async e => {
+  const id = e.target.dataset.task; if (!id) return;
+  const done = e.target.checked;
+  const { error } = await sb.from('tasks').update({ done, done_at: done ? new Date().toISOString() : null, done_by: done ? me : null }).eq('id', id);
+  if (error) { e.target.checked = !done; toast('Konnte nicht gespeichert werden.'); return; }
+  const k = tasks.find(t => t.id === id); if (k) { k.done = done; k.doneBy = done ? me : null; }
+  renderTasks();
+});
+['tFilter', 'tDone'].forEach(id => $(id).addEventListener('input', renderTasks));
+
+/* ---------- Ressourcen-Einstellungen ---------- */
+function tplRow(t) {
+  const h = Math.abs(+t.offset_minutes || 0) / 60;
+  return `<div class="trow"><input value="${esc(t.title)}" aria-label="Aufgabe" data-f="title"><input type="number" min="0" max="72" step="0.5" value="${h}" aria-label="Stunden" data-f="h"><select aria-label="Bezug" data-f="anchor"><option value="start" ${t.anchor === 'start' ? 'selected' : ''}>Std. vor Beginn</option><option value="end" ${t.anchor === 'end' ? 'selected' : ''}>Std. nach Ende</option></select><button type="button" data-rm aria-label="Aufgabe entfernen">✕</button></div>`;
+}
+function renderResources() {
+  $('rset').innerHTML = resources.map(r => `<div class="card rs" data-res="${esc(r.id)}">
+    <h3>${esc(r.name)}</h3><p class="mute" style="font-size:14px;margin:0 0 10px">${r.villa ? esc(vById(r.villa).name) : 'Gehört zu keiner Villa'}${r.active ? '' : ' · deaktiviert'}</p>
+    <div data-tpls>${templates.filter(t => t.resource === r.id).map(tplRow).join('')}</div>
+    ${canAdmin ? `<div class="filters"><button type="button" class="btn sm" data-add>+ Aufgabe</button><button type="button" class="btn sm pri" data-save>Speichern</button><span class="mute" data-msg></span></div>` : ''}
+  </div>`).join('');
+  if (!canAdmin) $('rset').querySelectorAll('input,select,button').forEach(el => el.disabled = true);
+}
+$('rset').addEventListener('click', async e => {
+  const card = e.target.closest('[data-res]'); if (!card || !canAdmin) return;
+  if (e.target.closest('[data-rm]')) { e.target.closest('.trow').remove(); return; }
+  if (e.target.closest('[data-add]')) { card.querySelector('[data-tpls]').insertAdjacentHTML('beforeend', tplRow({ title: '', anchor: 'start', offset_minutes: 60 })); card.querySelector('.trow:last-child input').focus(); return; }
+  if (e.target.closest('[data-save]')) {
+    const id = card.dataset.res, msg = card.querySelector('[data-msg]');
+    const rows = [...card.querySelectorAll('.trow')].map((row, i) => {
+      const f = n => row.querySelector(`[data-f="${n}"]`).value;
+      const mins = Math.round((+f('h') || 0) * 60);
+      return { resource: id, title: f('title').trim(), anchor: f('anchor'), offset_minutes: f('anchor') === 'start' ? -mins : mins, sort: i + 1 };
+    }).filter(t => t.title);
+    const del = await sb.from('task_templates').delete().eq('resource', id);
+    const ins = rows.length ? await sb.from('task_templates').insert(rows) : { error: null };
+    msg.textContent = del.error || ins.error ? 'Speichern fehlgeschlagen.' : 'Gespeichert.';
+    setTimeout(() => msg.textContent = '', 3000);
+    loadExtras();
+  }
+});

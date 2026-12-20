@@ -140,3 +140,20 @@ tr.cx td{color:var(--mute)}
 @media(max-width:700px){.inv{grid-template-columns:minmax(0,1fr)}}
 .inv label span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
 td select{width:auto}
+
+/* Aufgaben */
+.tgrp{margin-bottom:22px}
+.tgrp h3{display:flex;gap:10px;align-items:baseline}
+.tgrp h3 small{font:500 14px Inter,sans-serif;color:var(--mute)}
+.tgrp.late h3{color:#c23a1c}
+.task{display:flex;gap:14px;align-items:center;padding:10px 0;border-top:1px solid var(--line);cursor:pointer;min-height:52px}
+.task input{width:24px;height:24px;min-height:24px;flex:none;accent-color:var(--band)}
+.task .tm{width:52px;flex:none;font-weight:600}
+.task .tt{flex:1}
+.task .tt small{display:block;color:var(--mute);font-size:13px}
+.task.done .tt{color:var(--mute);text-decoration:line-through}
+.task.late .tm{color:#c23a1c}
+.rs h3{margin-bottom:6px}
+.trow{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,130px) 44px;gap:8px;align-items:center;margin-bottom:8px}
+.trow button{min-height:44px;border:1px solid var(--line);background:var(--card);color:#c23a1c;border-radius:10px;cursor:pointer}
+@media(max-width:480px){.trow{grid-template-columns:minmax(0,1fr) 64px;}.trow select{grid-column:1}}

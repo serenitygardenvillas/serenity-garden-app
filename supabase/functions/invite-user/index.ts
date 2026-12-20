@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
 
   const { email, name, role, redirectTo } = await req.json().catch(() => ({}));
   if (typeof email !== 'string' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'Ungültige E-Mail.' }, 400);
-  if (!['admin', 'rezeption', 'reinigung'].includes(role)) return json({ error: 'Ungültige Rolle.' }, 400);
+  if (!['admin', 'rezeption', 'facility', 'reinigung'].includes(role)) return json({ error: 'Ungültige Rolle.' }, 400);
 
   const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
     data: { name: typeof name === 'string' ? name.slice(0, 100) : '' },

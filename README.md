@@ -13,7 +13,8 @@ Läuft in jedem Browser, mit eigenem Login und Rollen (Admin, Rezeption, Reinigu
 |---|---|
 | Admin | alles, Benutzer einladen, Rollen ändern, sperren, Villen-Einstellungen |
 | Rezeption | Buchungen anlegen, bearbeiten, löschen |
-| Reinigung | Kalender und Buchungen ansehen |
+| Facility Management | Buchungen ansehen, Extras buchen und ändern, Aufgaben abhaken |
+| Reinigung | Kalender und Buchungen ansehen, Aufgaben abhaken |
 
 Die Regeln gelten in der Datenbank selbst (Row Level Security), nicht nur in der Oberfläche.
 Überschneidungen, Puffertage (Serenity Villa und Poolvilla je 1 Tag) und die Personenzahl prüft die Datenbank bei jedem Speichern.
@@ -47,6 +48,13 @@ Build command leer lassen, Publish directory `/`. Danach unter **Domain manageme
 ### 6. Adresse in Supabase eintragen
 **Authentication > URL Configuration:** Site URL und Redirect URL auf die Adresse der App setzen (z. B. `https://app.ihre-domain.pl`).
 Sonst führen Einladungs- und Passwort-Links ins Leere.
+
+## Datenbank-Erweiterungen
+
+Neue Funktionen bringen manchmal ein SQL-Skript mit. Jedes Skript nur einmal im SQL Editor ausführen, in dieser Reihenfolge:
+
+1. `supabase/schema.sql` – Grundlage (Villen, Buchungen, Benutzer)
+2. `supabase/002_extras.sql` – Facility Management, Ressourcen (Sauna, Hot Pot, Jacuzzi, SPA Sauna), Extras und Aufgaben
 
 ## Hinweise
 - Supabase verschickt E-Mails anfangs nur in kleiner Zahl pro Stunde. Für den Alltag unter **Authentication > Emails > SMTP Settings** einen eigenen Mailversand eintragen.
