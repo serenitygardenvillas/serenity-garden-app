@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serenity Garden Belegung</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="stack.js"></script>
+</head>
+<body>
+
+<!-- Anmeldung -->
+<div class="auth" id="authBox" hidden>
+  <form id="loginForm" novalidate>
+    <h1>Serenity Garden</h1>
+    <p class="mute" style="margin:0">Bitte melden Sie sich an.</p>
+    <label><span>E-Mail</span><input type="email" id="lEmail" autocomplete="username" required></label>
+    <label><span>Passwort</span><input type="password" id="lPw" autocomplete="current-password" required></label>
+    <p class="err" id="lErr" role="alert"></p>
+    <p class="ok" id="lOk"></p>
+    <button class="btn pri" type="submit">Anmelden</button>
+    <button class="link" type="button" id="forgot">Passwort vergessen?</button>
+  </form>
+  <form id="pwForm" novalidate hidden>
+    <h1>Passwort festlegen</h1>
+    <p class="mute" style="margin:0">Wählen Sie ein Passwort mit mindestens 10 Zeichen.</p>
+    <label><span>Neues Passwort</span><input type="password" id="pNew" autocomplete="new-password" minlength="10" required></label>
+    <label><span>Passwort wiederholen</span><input type="password" id="pNew2" autocomplete="new-password" minlength="10" required></label>
+    <p class="err" id="pErr" role="alert"></p>
+    <button class="btn pri" type="submit">Passwort speichern</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Serenity Garden</h1>
+      <p>Belegung der Villen in Stary Wielisław <span id="who"></span></p>
+    </div>
+    <div class="hdr-r">
+      <button class="newbtn" id="newBtn" type="button">+ Neue Buchung</button>
+      <button class="logout" id="logout" type="button">Abmelden</button>
+    </div>
+  </div>
+  <div class="wrap">
+    <nav id="nav" aria-label="Bereiche">
+      <a href="#uebersicht">Übersicht</a>
+      <a href="#kalender">Kalender</a>
+      <a href="#buchungen">Buchungen</a>
+      <a href="#gaeste">Gäste</a>
+      <a href="#einstellungen">Einstellungen</a>
+      <a href="#benutzer" id="navUsers" hidden>Benutzer</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <p class="status" id="status">Lade Buchungen …</p>
+
+  <section id="v-uebersicht">
+    <div class="row"><h2 id="todayTitle">Heute</h2><span class="mute">Nächste 14 Tage, Klick auf einen freien Tag legt eine Buchung an</span></div>
+    <div class="scroll" id="tl14"></div>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid3" id="villaCards"></div>
+    <div class="grid3" style="margin-top:20px">
+      <div class="card"><h3>Anreisen, nächste 7 Tage</h3><ul class="list" id="arr"></ul></div>
+      <div class="card"><h3>Abreisen, nächste 7 Tage</h3><ul class="list" id="dep"></ul></div>
+      <div class="card"><h3>Offene Punkte</h3><ul class="list" id="todo"></ul></div>
+    </div>
+  </section>
+
+  <section id="v-kalender" hidden>
+    <div class="row">
+      <h2 id="monthTitle">Monat</h2>
+      <div class="filters">
+        <button class="btn" id="prevM" type="button" aria-label="Vorheriger Monat">‹ Zurück</button>
+        <button class="btn" id="thisM" type="button">Heute</button>
+        <button class="btn" id="nextM" type="button" aria-label="Nächster Monat">Weiter ›</button>
+      </div>
+    </div>
+    <div class="scroll" id="tlM"></div>
+    <div class="legend"><span>Bestätigt, angezahlt oder bezahlt</span><span class="r">Anfrage (noch offen)</span><span class="p">Puffertag für Reinigung</span><span class="mute">Stornierte Buchungen erscheinen nur in der Liste.</span></div>
+    <div class="kpis" id="mkpis"></div>
+  </section>
+
+  <section id="v-buchungen" hidden>
+    <div class="row">
+      <h2>Buchungen</h2>
+      <div class="filters">
+        <input type="search" id="q" placeholder="Gast, E-Mail, Notiz suchen" aria-label="Suche">
+        <select id="fStatus" aria-label="Status filtern">
+          <option value="">Alle Status</option>
+          <option value="anfrage">Anfrage</option><option value="bestaetigt">Bestätigt</option>
+          <option value="angezahlt">Angezahlt</option><option value="bezahlt">Bezahlt</option>
+          <option value="storniert">Storniert</option>
+        </select>
+        <select id="fVilla" aria-label="Villa filtern"></select>
+        <label class="chk"><input type="checkbox" id="fPast"> Vergangene zeigen</label>
+      </div>
+    </div>
+    <div class="scroll"><table class="stack" id="bTable">
+      <thead><tr><th>Zeitraum</th><th>Villa</th><th>Gast</th><th>Personen</th><th>Kanal</th><th>Status</th><th class="num">Betrag</th></tr></thead>
+      <tbody id="bBody"></tbody>
+    </table></div>
+    <p class="empty" id="bEmpty" hidden>Keine Buchungen für diese Auswahl.</p>
+  </section>
+
+  <section id="v-gaeste" hidden>
+    <div class="row"><h2>Gäste</h2><input type="search" id="gq" placeholder="Gast suchen" aria-label="Gast suchen" style="width:min(100%,280px)"></div>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>Name</th><th>Kontakt</th><th>Land</th><th class="num">Aufenthalte</th><th class="num">Nächte</th><th class="num">Umsatz</th><th>Zuletzt</th></tr></thead>
+      <tbody id="gBody"></tbody>
+    </table></div>
+    <p class="mute" style="font-size:14px">Die Gästeliste entsteht automatisch aus den Buchungen (zusammengeführt über E-Mail, sonst Name). Ein Klick zeigt alle Buchungen des Gastes.</p>
+  </section>
+
+  <section id="v-einstellungen" hidden>
+    <div class="grid3">
+      <div class="card">
+        <h3>Villen</h3>
+        <p class="mute" style="font-size:14px;margin-top:0">Name, maximale Personenzahl und freie Tage zwischen zwei Buchungen (für die Reinigung).</p>
+        <div class="vset mute" style="font-size:13px;margin-bottom:4px"><span></span><span>Name</span><span>Max. Pers.</span><span>Puffertage</span></div>
+        <div id="vset"></div>
+        <button class="btn pri" id="saveV" type="button">Villen speichern</button>
+        <span id="savedV" class="mute" style="margin-left:10px"></span>
+      </div>
+      <div class="assume">
+        <h3>Regeln</h3>
+        <ul>
+          <li>Rent a Villa: jede Villa wird als Ganzes an eine Gruppe vermietet.</li>
+          <li>Check-in ab 15:00, Check-out bis 11:00 in allen Villen.</li>
+          <li>Serenity Villa und Poolvilla: ein freier Tag zwischen zwei Buchungen. Garden Villa: Wechsel am selben Tag möglich.</li>
+          <li>Zusatzbetten kosten nichts extra. Preise als Gesamtbetrag in PLN.</li>
+          <li>Die Datenbank prüft Überschneidungen und Personenzahl zusätzlich, auch wenn zwei Personen gleichzeitig buchen.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-benutzer" hidden>
+    <div class="row"><h2>Benutzer</h2></div>
+    <form class="card inv" id="invForm" novalidate>
+      <label><span>E-Mail</span><input type="email" id="iEmail" required></label>
+      <label><span>Name</span><input id="iName"></label>
+      <label><span>Rolle</span><select id="iRole"><option value="rezeption">Rezeption</option><option value="reinigung">Reinigung</option><option value="admin">Admin</option></select></label>
+      <button class="btn pri" type="submit">Einladen</button>
+    </form>
+    <p class="err" id="iErr" role="alert"></p><p class="ok" id="iOk"></p>
+    <div class="scroll" style="margin-top:14px"><table class="stack">
+      <thead><tr><th>Name</th><th>E-Mail</th><th>Rolle</th><th>Zugang</th></tr></thead>
+      <tbody id="uBody"></tbody>
+    </table></div>
+    <div class="assume" style="margin-top:20px">
+      <h3>Rollen</h3>
+      <ul>
+        <li><b>Admin</b>: alles, dazu Benutzer einladen, Rollen ändern und Villen-Einstellungen.</li>
+        <li><b>Rezeption</b>: Buchungen anlegen, bearbeiten und löschen.</li>
+        <li><b>Reinigung</b>: sieht Kalender und Buchungen, kann nichts ändern.</li>
+        <li>„Gesperrt“ nimmt einer Person sofort jeden Zugriff, ohne das Konto zu löschen.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+</div>
+
+<div class="dlg" id="dlg" hidden>
+  <form id="form" novalidate>
+    <div class="row" style="margin:0"><h2 id="fTitle">Neue Buchung</h2><button class="btn sm" type="button" id="fClose">Schließen</button></div>
+    <div class="fg">
+      <label><span>Villa</span><select id="fVillaSel"></select></label>
+      <label><span>Status</span><select id="fSt">
+        <option value="anfrage">Anfrage</option><option value="bestaetigt">Bestätigt</option>
+        <option value="angezahlt">Angezahlt</option><option value="bezahlt">Bezahlt</option><option value="storniert">Storniert</option>
+      </select></label>
+      <label><span>Anreise</span><input type="date" id="fIn" required></label>
+      <label><span>Abreise</span><input type="date" id="fOut" required></label>
+      <label class="full"><span>Name des Gastes</span><input id="fName" autocomplete="off" required></label>
+      <label><span>E-Mail</span><input type="email" id="fMail" autocomplete="off"></label>
+      <label><span>Telefon</span><input type="tel" id="fTel" autocomplete="off"></label>
+      <label><span>Land</span><input id="fCountry" list="countries" autocomplete="off"></label>
+      <label><span>Kanal</span><select id="fCh">
+        <option value="direkt">Direkt</option><option value="booking">Booking.com</option>
+        <option value="airbnb">Airbnb</option><option value="telefon">Telefon/E-Mail</option>
+      </select></label>
+      <label><span>Erwachsene</span><input type="number" id="fAd" min="1" max="30" value="2"></label>
+      <label><span>Kinder</span><input type="number" id="fKi" min="0" max="30" value="0"></label>
+      <label><span>Gesamtpreis (PLN)</span><input type="number" id="fPrice" min="0" step="10"></label>
+      <label><span>Bereits bezahlt (PLN)</span><input type="number" id="fPaid" min="0" step="10"></label>
+      <label class="full"><span>Notizen (Ankunftszeit, Wünsche, Haustiere …)</span><textarea id="fNote"></textarea></label>
+    </div>
+    <datalist id="countries"><option>Polen</option><option>Deutschland</option><option>Tschechien</option><option>Niederlande</option><option>Österreich</option><option>Schweiz</option><option>Vereinigtes Königreich</option></datalist>
+    <p class="sum" id="fSum"></p>
+    <p class="sum" id="fChanged"></p>
+    <p class="err" id="fErr" role="alert"></p>
+    <div class="acts">
+      <button class="btn danger" type="button" id="fDel">Löschen</button>
+      <div><button class="btn" type="button" id="fCancel">Abbrechen</button><button class="btn pri" type="submit">Speichern</button></div>
+    </div>
+  </form>
+</div>
+
+<div class="toast" id="toast" hidden><span id="toastMsg"></span><button type="button" id="undo">Rückgängig</button></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
