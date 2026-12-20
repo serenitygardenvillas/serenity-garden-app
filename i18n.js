@@ -244,12 +244,15 @@ export const PL = {
   'Automatisch aus dem Kalender übernommen. Namen und Personenzahl bitte ergänzen.': 'Pobrane automatycznie z kalendarza. Proszę uzupełnić nazwisko i liczbę osób.'
 };
 
+// Polnische Mehrzahl: 1 noc, 2–4 noce, 5+ nocy (aber 12–14 nocy)
+export const plNoc = n => { n = +n; const t = n % 10, h = n % 100; return n === 1 ? 'noc' : t >= 2 && t <= 4 && (h < 12 || h > 14) ? 'noce' : 'nocy'; };
+
 // Texte mit Zahlen oder Namen darin
 export const PL_PATTERNS = [
-  [/^(\d+) Nächte$/, '$1 nocy'],
+  [/^(\d+) Nächte$/, (m, n) => `${n} ${plNoc(n)}`],
   [/^(\d+) Pers\.$/, '$1 os.'],
   [/^, (\d+) Pers\.$/, ', $1 os.'],
-  [/^(\d+) Pers\., (\d+) Nächte$/, '$1 os., $2 nocy'],
+  [/^(\d+) Pers\., (\d+) Nächte$/, (m, p, n) => `${p} os., ${n} ${plNoc(n)}`],
   [/^(\d+) Erw\.(, (\d+) Ki\.)?$/, (m, a, _, k) => `${a} dor.${k ? ', ' + k + ' dz.' : ''}`],
   [/^(\d+) von (\d+)$/, '$1 z $2'],
   [/^(\d+) von (\d+) erledigt$/, '$1 z $2 wykonanych'],

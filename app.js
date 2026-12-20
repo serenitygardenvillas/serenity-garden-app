@@ -3,7 +3,7 @@ import * as CFG from './config.js';
 const { SUPABASE_URL, SUPABASE_ANON_KEY, INVITE_FUNCTION } = CFG;
 const ICAL_FUNCTION = CFG.ICAL_FUNCTION || 'ical-sync';
 const EXPORT_FUNCTION = CFG.EXPORT_FUNCTION || 'ical-export';
-import { PL, PL_PATTERNS } from './i18n.js';
+import { PL, PL_PATTERNS, plNoc } from './i18n.js';
 
 /* ---------- Sprache ---------- */
 // Die Sprache steht im Benutzerprofil. Bis zur Anmeldung gilt die zuletzt benutzte Sprache.
@@ -232,7 +232,7 @@ function timeline(el, start, n) {
     const row = r + 2;
     const occ = bookings.some(b => active(b) && b.villa === v.id && b.in <= td && b.out > td);
     h += `<div class="vl" style="grid-row:${row};grid-column:1"><i style="background:${vColor(v.id)}"></i><div>${esc(v.name)}<small>${occ ? 'belegt' : 'frei'} heute</small></div></div>`;
-    h += days.map((d, i) => `<button type="button" class="cell ${cls(d)}" style="grid-row:${row};grid-column:${i + 2}" data-new="${esc(v.id)}|${fd(d)}" aria-label="${esc(v.name)}, ${d.toLocaleDateString(LOC())}${canWrite ? ': neue Buchung' : ''}"></button>`).join('');
+    h += days.map((d, i) => `<button type="button" class="cell ${cls(d)}" style="grid-row:${row};grid-column:${i + 2}" data-new="${esc(v.id)}|${fd(d)}" aria-label="${esc(v.name)}, ${d.toLocaleDateString(LOC())}${canWrite ? L(': neue Buchung', ': nowa rezerwacja') : ''}"></button>`).join('');
     const bars = bookings.filter(b => active(b) && b.villa === v.id).map(b => {
       let s = dn(b.in) - d0 + .55, e = dn(b.out) - d0 + .45;
       const g = gapOf(v.id); let buf = '';
@@ -240,7 +240,7 @@ function timeline(el, start, n) {
       if (e <= 0 || s >= n) return buf;
       s = Math.max(0, s); e = Math.min(n, e);
       const req = b.status === 'anfrage';
-      return buf + `<button type="button" class="bar${req ? ' req' : ''}" data-id="${esc(b.id)}" style="--c:${vColor(v.id)};background-color:${vColor(v.id)};left:${s / n * 100}%;width:${(e - s) / n * 100}%" title="${esc(b.name)}, ${dShort(b.in)} bis ${dShort(b.out)}, ${ST[b.status]}"><span>${esc(b.name)} · ${nights(b)} N.</span></button>`;
+      return buf + `<button type="button" class="bar${req ? ' req' : ''}" data-id="${esc(b.id)}" style="--c:${vColor(v.id)};background-color:${vColor(v.id)};left:${s / n * 100}%;width:${(e - s) / n * 100}%" title="${esc(b.name)}, ${dShort(b.in)} – ${dShort(b.out)}, ${esc(L(ST[b.status] || '', PL[ST[b.status]] || ST[b.status] || ''))}"><span>${esc(b.name)} · ${nights(b)} N.</span></button>`;
     }).join('');
     h += `<div class="ov" style="grid-row:${row};grid-column:2/-1">${bars}</div>`;
   });
@@ -293,11 +293,11 @@ function renderOverview() {
   }).join('');
   const arr = act.filter(b => b.in >= td && b.in < in7).sort((a, b) => a.in < b.in ? -1 : 1);
   const dep = act.filter(b => b.out >= td && b.out < in7).sort((a, b) => a.out < b.out ? -1 : 1);
-  $('arr').innerHTML = arr.map(b => item(b, 'in', `${(+b.adults || 0) + (+b.kids || 0)} Pers., ${nights(b)} Nächte`)).join('') || '<li class="empty">Keine Anreisen.</li>';
-  $('dep').innerHTML = dep.map(b => item(b, 'out', `Rest ${money(open(b))}`)).join('') || '<li class="empty">Keine Abreisen.</li>';
+  $('arr').innerHTML = arr.map(b => item(b, 'in', L(`${(+b.adults || 0) + (+b.kids || 0)} Pers., ${nights(b)} Nächte`, `${(+b.adults || 0) + (+b.kids || 0)} os., ${nights(b)} ${plNoc(nights(b))}`))).join('') || '<li class="empty">Keine Anreisen.</li>';
+  $('dep').innerHTML = dep.map(b => item(b, 'out', L(`Rest ${money(open(b))}`, `pozostało ${money(open(b))}`))).join('') || '<li class="empty">Keine Abreisen.</li>';
   const todo = act.filter(b => b.out >= td && (b.status === 'anfrage' || (open(b) > 0 && b.in <= fd(addD(t, 14))))).sort((a, b) => a.in < b.in ? -1 : 1);
   const cf = conflicts().map(([a, b]) => `<li><button type="button" class="item" data-id="${esc(b.id)}"><span class="d"><b>${pd(b.in).getDate()}.${pd(b.in).getMonth() + 1}.</b>${pd(b.in).toLocaleDateString(LOC(), { weekday: 'short' })}</span><span class="dot" style="background:#c23a1c"></span><span class="t" data-notr>${L('Konflikt', 'Konflikt')}: ${esc(a.name)} / ${esc(b.name)}<small>${esc(vById(b.villa).name)} · ${L('bitte prüfen', 'proszę sprawdzić')}</small></span></button></li>`).join('');
-  $('todo').innerHTML = cf + (todo.map(b => item(b, 'in', b.status === 'anfrage' ? 'Anfrage beantworten' : `offen ${money(open(b))}`)).join('') || (cf ? '' : '<li class="empty">Alles erledigt.</li>'));
+  $('todo').innerHTML = cf + (todo.map(b => item(b, 'in', b.status === 'anfrage' ? L('Anfrage beantworten', 'odpowiedzieć na zapytanie') : L(`offen ${money(open(b))}`, `do zapłaty ${money(open(b))}`))).join('') || (cf ? '' : '<li class="empty">Alles erledigt.</li>'));
 }
 
 /* ---------- Kalender ---------- */
@@ -481,7 +481,7 @@ function check(o) {
 }
 function updSum() {
   const o = readForm();
-  if (o.in && o.out && o.out > o.in) { const n = nights(o); $('fSum').textContent = L(`${n} ${n === 1 ? 'Nacht' : 'Nächte'}${o.price ? `, ${money(o.price / n)} pro Nacht, offen ${money(Math.max(0, o.price - o.paid))}` : ''}. Check-in ${dShort(o.in)} ab 15:00, Check-out ${dShort(o.out)} bis 11:00.`, `${n} ${n === 1 ? 'noc' : 'nocy'}${o.price ? `, ${money(o.price / n)} za noc, do zapłaty ${money(Math.max(0, o.price - o.paid))}` : ''}. Zameldowanie ${dShort(o.in)} od 15:00, wymeldowanie ${dShort(o.out)} do 11:00.`); }
+  if (o.in && o.out && o.out > o.in) { const n = nights(o); $('fSum').textContent = L(`${n} ${n === 1 ? 'Nacht' : 'Nächte'}${o.price ? `, ${money(o.price / n)} pro Nacht, offen ${money(Math.max(0, o.price - o.paid))}` : ''}. Check-in ${dShort(o.in)} ab 15:00, Check-out ${dShort(o.out)} bis 11:00.`, `${n} ${plNoc(n)}${o.price ? `, ${money(o.price / n)} za noc, do zapłaty ${money(Math.max(0, o.price - o.paid))}` : ''}. Zameldowanie ${dShort(o.in)} od 15:00, wymeldowanie ${dShort(o.out)} do 11:00.`); }
   else $('fSum').textContent = '';
 }
 function toast(msg, canUndo) {
