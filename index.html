@@ -153,7 +153,7 @@
       <div class="card">
         <h3>Villen</h3>
         <p class="mute" style="font-size:14px;margin-top:0">Name, maximale Personenzahl und freie Tage zwischen zwei Buchungen (für die Reinigung).</p>
-        <div class="vset mute" style="font-size:13px;margin-bottom:4px"><span></span><span>Name</span><span>Max. Pers.</span><span>Puffertage</span></div>
+        <div class="vset mute" style="font-size:13px;margin-bottom:4px"><span></span><span>Bezeichnung</span><span>Max. Pers.</span><span>Puffertage</span></div>
         <div id="vset"></div>
         <button class="btn pri" id="saveV" type="button">Villen speichern</button>
         <span id="savedV" class="mute" style="margin-left:10px"></span>
@@ -168,6 +168,12 @@
           <li>Die Datenbank prüft Überschneidungen und Personenzahl zusätzlich, auch wenn zwei Personen gleichzeitig buchen.</li>
         </ul>
       </div>
+    </div>
+    <div id="icalBox" hidden>
+      <h2 style="margin:32px 0 6px">Booking.com und Airbnb</h2>
+      <p class="mute" style="margin:0 0 14px">Kalender-Links (iCal-Export) je Villa eintragen. Die App holt die Belegungen beim Öffnen und alle 15 Minuten ab. Namen und Preise liefern die Plattformen über diesen Weg nicht.</p>
+      <div class="grid3" id="icalRows"></div>
+      <div class="filters" style="margin-top:14px"><button class="btn pri" id="icalSave" type="button">Links speichern</button><button class="btn" id="icalSync" type="button">Jetzt abgleichen</button><span class="mute" id="icalMsg"></span></div>
     </div>
     <h2 style="margin:32px 0 6px">Ressourcen und Aufgaben-Vorlagen</h2>
     <p class="mute" style="margin:0 0 14px">Aus diesen Vorlagen entstehen bei jeder Extra-Buchung die Aufgaben. Änderungen gelten für neue und geänderte Buchungen.</p>
@@ -229,6 +235,7 @@
     </div>
     <datalist id="countries" data-notr><option>Polen</option><option>Deutschland</option><option>Tschechien</option><option>Niederlande</option><option>Österreich</option><option>Schweiz</option><option>Vereinigtes Königreich</option></datalist>
     <p class="sum" id="fSum"></p>
+    <p class="sum" id="fExt" hidden></p>
     <p class="sum" id="fChanged"></p>
     <p class="err" id="fErr" role="alert"></p>
     <div class="acts">

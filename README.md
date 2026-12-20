@@ -56,6 +56,7 @@ Neue Funktionen bringen manchmal ein SQL-Skript mit. Jedes Skript nur einmal im 
 1. `supabase/schema.sql` – Grundlage (Villen, Buchungen, Benutzer)
 2. `supabase/002_extras.sql` – Facility Management, Ressourcen (Sauna, Hot Pot, Jacuzzi, SPA Sauna), Extras und Aufgaben
 3. `supabase/003_sprache.sql` – Sprache pro Benutzer (Deutsch/Polnisch)
+4. `supabase/004_ical.sql` – Buchungen von Booking.com und Airbnb einlesen (dazu Edge Function `ical-sync` deployen)
 
 ## Sprache
 
@@ -66,3 +67,10 @@ Die Oberfläche gibt es auf Deutsch und Polnisch. Der Admin legt die Sprache je 
 - Supabase verschickt E-Mails anfangs nur in kleiner Zahl pro Stunde. Für den Alltag unter **Authentication > Emails > SMTP Settings** einen eigenen Mailversand eintragen.
 - Gesperrte Personen verlieren sofort jeden Zugriff; das Konto bleibt erhalten.
 - Geplant: Abgleich der Kalender mit Booking.com und Airbnb (iCal), Gästekommunikation, Reinigungsplan.
+
+## Booking.com und Airbnb
+
+Die Edge Function `supabase/functions/ical-sync` liest die iCal-Kalender der Plattformen und legt Belegungen als Buchungen an (Herkunft „ical“).
+Sie wird von der App beim Öffnen und alle 15 Minuten aufgerufen (höchstens alle 10 Minuten pro Kalender) und vom Admin mit „Jetzt abgleichen“.
+Die Plattformen liefern über iCal nur Zeiträume, keine Namen oder Preise. Verschwindet eine Belegung aus dem Kalender, wird die Buchung storniert.
+Überschneidungen mit eigenen Buchungen erscheinen in der Übersicht unter „Offene Punkte“.

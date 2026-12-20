@@ -1,5 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, INVITE_FUNCTION } from './config.js';
+import * as CFG from './config.js';
+const { SUPABASE_URL, SUPABASE_ANON_KEY, INVITE_FUNCTION } = CFG;
+const ICAL_FUNCTION = CFG.ICAL_FUNCTION || 'ical-sync';
 import { PL, PL_PATTERNS } from './i18n.js';
 
 /* ---------- Sprache ---------- */
@@ -75,6 +77,7 @@ const today = () => fd(nowP());
 /* ---------- Zustand ---------- */
 let me = null, profile = null, canWrite = false, canAdmin = false, canExtras = false;
 let resources = [], templates = [], extras = [], tasks = [], xEditing = null, xDelArmed = false;
+let feeds = [], icalStatus = [], syncing = false;
 let villas = [], bookings = [], users = [], loaded = false;
 let editing = null, undoRow = null, toastT = null, delArmed = false, channel = null;
 let month = new Date(nowP().getFullYear(), nowP().getMonth(), 1);
@@ -85,7 +88,7 @@ const vColor = id => COLORS[Math.max(0, villas.findIndex(v => v.id === id)) % CO
 const active = b => b.status !== 'storniert';
 
 /* ---------- Datenbank <-> App ---------- */
-const fromRow = r => ({ id: r.id, villa: r.villa, in: r.check_in, out: r.check_out, name: r.name, email: r.email || '', phone: r.phone || '', country: r.country || '', adults: r.adults, kids: r.kids, channel: r.channel, price: +r.price || 0, paid: +r.paid || 0, status: r.status, note: r.note || '', updated: r.updated_at, updatedBy: r.updated_by });
+const fromRow = r => ({ id: r.id, villa: r.villa, in: r.check_in, out: r.check_out, name: r.name, email: r.email || '', phone: r.phone || '', country: r.country || '', adults: r.adults, kids: r.kids, channel: r.channel, price: +r.price || 0, paid: +r.paid || 0, status: r.status, note: r.note || '', updated: r.updated_at, updatedBy: r.updated_by, source: r.source || 'manual', extUrl: r.external_url || '' });
 const toRow = o => ({ villa: o.villa, check_in: o.in, check_out: o.out, name: o.name, email: o.email || null, phone: o.phone || null, country: o.country || null, adults: o.adults, kids: o.kids, channel: o.channel, price: o.price, paid: o.paid, status: o.status, note: o.note || null });
 const villaFromRow = r => ({ id: r.id, name: r.name, cap: r.max_persons, gap: r.buffer_days, sort: r.sort });
 
@@ -166,6 +169,8 @@ async function startApp(session) {
   route();
   await Promise.all([loadBookings(), loadExtras()]);
   loadUsers();
+  loadFeeds().then(() => syncIcal(false));
+  setInterval(() => syncIcal(false), 15 * 60 * 1000);
   if (!channel) {
     channel = sb.channel('aenderungen')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, loadBookings)
@@ -255,6 +260,17 @@ function item(b, key, sub) {
   return `<li><button type="button" class="item" data-id="${esc(b.id)}"><span class="d"><b>${d.getDate()}.${d.getMonth() + 1}.</b>${d.toLocaleDateString(LOC(), { weekday: 'short' })}</span><span class="dot" style="background:${vColor(b.villa)}"></span><span class="t">${esc(b.name)}<small>${esc(vById(b.villa).name)} · ${sub}</small></span><span class="pill ${esc(b.status)}">${ST[b.status] || ''}</span></button></li>`;
 }
 const open = b => Math.max(0, (+b.price || 0) - (+b.paid || 0));
+// Überschneidungen (inkl. Puffertage), z. B. wenn eine Plattform etwas einträgt, das schon vergeben ist
+function conflicts() {
+  const td = today(), out = [];
+  const act = bookings.filter(b => active(b) && b.out >= td).sort((a, b) => a.in < b.in ? -1 : 1);
+  for (let i = 0; i < act.length; i++) for (let j = i + 1; j < act.length; j++) {
+    const a = act[i], b = act[j]; if (a.villa !== b.villa) continue;
+    const g = gapOf(a.villa);
+    if (dn(b.in) < dn(a.out) + g && dn(a.in) < dn(b.out) + g) out.push([a, b]);
+  }
+  return out;
+}
 function renderOverview() {
   const t = nowP(), td = today(), in7 = fd(addD(t, 7));
   $('todayTitle').textContent = L('Heute, ', 'Dziś, ') + t.toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' });
@@ -276,7 +292,8 @@ function renderOverview() {
   $('arr').innerHTML = arr.map(b => item(b, 'in', `${(+b.adults || 0) + (+b.kids || 0)} Pers., ${nights(b)} Nächte`)).join('') || '<li class="empty">Keine Anreisen.</li>';
   $('dep').innerHTML = dep.map(b => item(b, 'out', `Rest ${money(open(b))}`)).join('') || '<li class="empty">Keine Abreisen.</li>';
   const todo = act.filter(b => b.out >= td && (b.status === 'anfrage' || (open(b) > 0 && b.in <= fd(addD(t, 14))))).sort((a, b) => a.in < b.in ? -1 : 1);
-  $('todo').innerHTML = todo.map(b => item(b, 'in', b.status === 'anfrage' ? 'Anfrage beantworten' : `offen ${money(open(b))}`)).join('') || '<li class="empty">Alles erledigt.</li>';
+  const cf = conflicts().map(([a, b]) => `<li><button type="button" class="item" data-id="${esc(b.id)}"><span class="d"><b>${pd(b.in).getDate()}.${pd(b.in).getMonth() + 1}.</b>${pd(b.in).toLocaleDateString(LOC(), { weekday: 'short' })}</span><span class="dot" style="background:#c23a1c"></span><span class="t" data-notr>${L('Konflikt', 'Konflikt')}: ${esc(a.name)} / ${esc(b.name)}<small>${esc(vById(b.villa).name)} · ${L('bitte prüfen', 'proszę sprawdzić')}</small></span></button></li>`).join('');
+  $('todo').innerHTML = cf + (todo.map(b => item(b, 'in', b.status === 'anfrage' ? 'Anfrage beantworten' : `offen ${money(open(b))}`)).join('') || (cf ? '' : '<li class="empty">Alles erledigt.</li>'));
 }
 
 /* ---------- Kalender ---------- */
@@ -378,7 +395,7 @@ let view = 'uebersicht';
 function setStatus(kind) {
   const s = $('status');
   if (kind === 'error') s.innerHTML = '<span class="demo">Die Buchungen konnten nicht geladen werden. Bitte Seite neu laden.</span>';
-  else if (loaded) s.innerHTML = `<b>${bookings.filter(active).length}</b> aktive Buchungen${canWrite ? '' : ' · nur Ansicht'}`;
+  else if (loaded) { s.innerHTML = `<b>${bookings.filter(active).length}</b> <span>aktive Buchungen${canWrite ? '' : ' · nur Ansicht'}</span>`; const last = icalStatus.map(x => x.last_sync_at).filter(Boolean).sort().pop(); if (last) { const m = Math.max(0, Math.round((Date.now() - new Date(last)) / 60000)); const sp = document.createElement('span'); sp.dataset.notr = ''; sp.textContent = L(` · Booking.com/Airbnb abgeglichen vor ${m} Min.`, ` · Booking.com/Airbnb zsynchronizowano ${m} min temu`) + (icalStatus.some(x => (x.last_status || '').startsWith('Fehler')) ? L(' (mit Fehler, siehe Einstellungen)', ' (z błędem, zob. Ustawienia)') : ''); s.appendChild(sp); } }
   else s.textContent = 'Lade Buchungen …';
 }
 function render() {
@@ -394,6 +411,7 @@ function render() {
   if (view === 'aufgaben') renderTasks();
   if (view === 'einstellungen' && !document.activeElement?.closest?.('#vset')) renderSettings();
   if (view === 'einstellungen' && !document.activeElement?.closest?.('#rset')) renderResources();
+  if (view === 'einstellungen' && !document.activeElement?.closest?.('#icalBox')) renderFeeds();
   if (view === 'benutzer') renderUsers();
 }
 function route() {
@@ -417,6 +435,8 @@ function openForm(b, preset) {
   $('fDel').hidden = !b; $('fDel').textContent = 'Löschen';
   $('fErr').textContent = '';
   $('form').querySelectorAll('input,select,textarea').forEach(x => x.disabled = !canWrite);
+  const ext = $('fExt'); ext.hidden = !(b && b.source === 'ical');
+  if (b && b.source === 'ical') { ext.replaceChildren(document.createTextNode(L(`Aus dem Kalender von ${CH[b.channel] || ''} übernommen. Daten ändern sich mit der Plattform. `, `Pobrane z kalendarza ${CH[b.channel] || ''}. Daty zmieniają się wraz z platformą. `))); if (b.extUrl.startsWith('https://')) { const a = document.createElement('a'); a.href = b.extUrl; a.target = '_blank'; a.rel = 'noopener'; a.textContent = L('Reservierung öffnen', 'Otwórz rezerwację'); ext.appendChild(a); } }
   $('dlg').hidden = false; updSum(); showChanged(b);
   setTimeout(() => $(b ? 'fClose' : 'fIn').focus(), 0);
 }
@@ -647,3 +667,42 @@ $('rset').addEventListener('click', async e => {
     loadExtras();
   }
 });
+
+/* ---------- Booking.com und Airbnb (iCal) ---------- */
+async function loadFeeds() {
+  const st = await sb.from('ical_status').select('*');
+  if (!st.error) icalStatus = st.data;
+  if (canAdmin) { const f = await sb.from('ical_feeds').select('*'); if (!f.error) feeds = f.data; }
+  render();
+}
+async function syncIcal(force) {
+  if (syncing || !icalStatus.length && !force) return;
+  syncing = true; $('icalMsg') && ($('icalMsg').textContent = force ? L('Abgleich läuft …', 'Synchronizacja trwa …') : '');
+  const { data, error } = await sb.functions.invoke(ICAL_FUNCTION, { body: { force } });
+  syncing = false;
+  if (force && $('icalMsg')) $('icalMsg').textContent = error || data?.error ? L('Abgleich fehlgeschlagen: ', 'Synchronizacja nie powiodła się: ') + (data?.error || error.message) : L('Abgleich abgeschlossen.', 'Synchronizacja zakończona.');
+  await loadFeeds(); loadBookings();
+}
+function renderFeeds() {
+  const box = $('icalBox'); if (!box) return;
+  box.hidden = !canAdmin; if (!canAdmin) return;
+  const row = (v, ch) => {
+    const f = feeds.find(x => x.villa === v.id && x.channel === ch) || {};
+    const st = f.last_sync_at ? `${new Date(f.last_sync_at).toLocaleString(LOC(), { dateStyle: 'short', timeStyle: 'short' })} · ${f.last_status === 'ok' ? L(`${f.event_count} Einträge`, `${f.event_count} wpisów`) : f.last_status}` : L('noch nie abgeglichen', 'jeszcze nie synchronizowano');
+    return `<label class="ical"><span>${CH[ch]}</span><input type="url" data-feed="${esc(v.id)}|${ch}" value="${esc(f.url || '')}" placeholder="https://…" autocomplete="off"><small class="mute" data-notr>${esc(f.url ? st : '')}</small></label>`;
+  };
+  $('icalRows').innerHTML = villas.map(v => `<div class="card"><h3>${esc(v.name)}</h3>${row(v, 'booking')}${row(v, 'airbnb')}</div>`).join('');
+}
+$('icalSave').addEventListener('click', async () => {
+  let err = false;
+  for (const el of document.querySelectorAll('[data-feed]')) {
+    const [villa, channel] = el.dataset.feed.split('|'), url = el.value.trim();
+    const f = feeds.find(x => x.villa === villa && x.channel === channel);
+    if (url && !/^https:\/\//.test(url)) { err = true; continue; }
+    if (!url && f) await sb.from('ical_feeds').delete().eq('id', f.id);
+    else if (url && (!f || f.url !== url)) { const { error } = await sb.from('ical_feeds').upsert({ villa, channel, url, last_sync_at: null }, { onConflict: 'villa,channel' }); if (error) err = true; }
+  }
+  $('icalMsg').textContent = err ? L('Nicht alles gespeichert. Links müssen mit https:// beginnen.', 'Nie wszystko zapisano. Linki muszą zaczynać się od https://.') : L('Gespeichert.', 'Zapisano.');
+  await loadFeeds(); if (!err) syncIcal(true);
+});
+$('icalSync').addEventListener('click', () => syncIcal(true));

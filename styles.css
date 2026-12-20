@@ -157,3 +157,8 @@ td select{width:auto}
 .trow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 64px minmax(0,130px) 44px;gap:8px;align-items:center;margin-bottom:8px}
 .trow button{min-height:44px;border:1px solid var(--line);background:var(--card);color:#c23a1c;border-radius:10px;cursor:pointer}
 @media(max-width:700px){.trow{grid-template-columns:minmax(0,1fr) 64px 44px;padding-bottom:8px;border-bottom:1px solid var(--line)}.trow [data-f=title],.trow [data-f=title_pl],.trow select{grid-column:1/-1}}
+
+.ical{display:block;margin-bottom:12px}
+.ical span{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.ical small{display:block;margin-top:4px;font-size:13px}
+#fExt a{color:inherit;font-weight:600}

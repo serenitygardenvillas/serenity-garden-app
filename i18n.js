@@ -107,6 +107,7 @@ export const PL = {
   'Gast suchen': 'Szukaj gościa',
   'Name': 'Imię i nazwisko',
   'Kontakt': 'Kontakt',
+  'Bezeichnung': 'Nazwa',
   'Land': 'Kraj',
   'Aufenthalte': 'Pobyty',
   'Nächte': 'Noce',
@@ -229,7 +230,15 @@ export const PL = {
   'Bitte An- und Abreise angeben.': 'Podaj przyjazd i wyjazd.',
   'Die Abreise muss nach der Anreise liegen.': 'Wyjazd musi być po przyjeździe.',
   'Bitte den Namen des Gastes eintragen.': 'Wpisz imię i nazwisko gościa.',
-  'Löschen fehlgeschlagen.': 'Usuwanie nie powiodło się.'
+  'Löschen fehlgeschlagen.': 'Usuwanie nie powiodło się.',
+  // Booking.com und Airbnb
+  'Booking.com und Airbnb': 'Booking.com i Airbnb',
+  'Kalender-Links (iCal-Export) je Villa eintragen. Die App holt die Belegungen beim Öffnen und alle 15 Minuten ab. Namen und Preise liefern die Plattformen über diesen Weg nicht.': 'Wpisz linki do kalendarzy (eksport iCal) dla każdej willi. Aplikacja pobiera rezerwacje przy otwarciu i co 15 minut. Platformy nie przekazują tą drogą nazwisk ani cen.',
+  'Links speichern': 'Zapisz linki',
+  'Jetzt abgleichen': 'Synchronizuj teraz',
+  'Booking.com-Gast': 'Gość Booking.com',
+  'Airbnb-Gast': 'Gość Airbnb',
+  'Automatisch aus dem Kalender übernommen. Namen und Personenzahl bitte ergänzen.': 'Pobrane automatycznie z kalendarza. Proszę uzupełnić nazwisko i liczbę osób.'
 };
 
 // Texte mit Zahlen oder Namen darin
