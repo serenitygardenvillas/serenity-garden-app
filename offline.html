@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1e3b2f">
+<meta name="robots" content="noindex">
+<title>Serenity Garden</title>
+<style>
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#1e3b2f;color:#fff;font:17px/1.5 Manrope,system-ui,sans-serif;text-align:center}
+main{padding:24px;max-width:360px}
+h1{font-size:28px;line-height:1.1;margin:0 0 20px}
+p{margin:0 0 12px}
+button{margin-top:12px;min-height:48px;padding:0 22px;border:0;border-radius:10px;background:#fff;color:#1e3b2f;font:600 16px Manrope,system-ui,sans-serif;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Serenity Garden</h1>
+<p>Keine Internetverbindung. Die App startet, sobald Du wieder online bist.</p>
+<p lang="pl">Brak połączenia z internetem. Aplikacja uruchomi się, gdy znów będziesz online.</p>
+<button type="button" onclick="location.reload()">Neu laden / Odśwież</button>
+</main>
+<script>
+// Erst neu laden, wenn der Server wirklich antwortet: Die Meldung "online" kommt oft zu früh.
+const check = () => fetch('manifest.webmanifest', { method: 'HEAD', cache: 'no-store' }).then(r => { if (r.ok) location.reload(); }).catch(() => {});
+addEventListener('online', check);
+setInterval(check, 3000);
+</script>
+</body>
+</html>
