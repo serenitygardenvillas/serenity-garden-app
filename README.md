@@ -66,6 +66,17 @@ Neue Funktionen bringen manchmal ein SQL-Skript mit. Jedes Skript nur einmal im 
 Die Oberfläche gibt es auf Deutsch und Polnisch. Der Admin legt die Sprache je Person im Reiter **Benutzer** fest. Mit **Vorschau auf Polnisch** sieht der Admin die App so, wie die Mitarbeiter sie sehen.
 Übersetzungen stehen in `i18n.js`. Aufgaben-Vorlagen haben einen deutschen und einen polnischen Titel (Einstellungen).
 
+## Als App auf dem Handy
+
+Die Web-App lässt sich ohne App Store auf dem Startbildschirm installieren:
+
+- **iPhone (Safari):** Teilen > Zum Home-Bildschirm > Hinzufügen
+- **Android (Chrome):** Menü (drei Punkte) > Zum Startbildschirm hinzufügen > Installieren
+
+Beim ersten Start in der installierten App einmal anmelden. Neue Versionen lädt die App selbst: beim Start und beim Zurückkehren aus dem Hintergrund.
+Sie braucht Internet; ohne Verbindung erscheint ein Hinweis (`offline.html`, ausgeliefert von `sw.js`).
+Name, Farben und Icons stehen in `manifest.webmanifest` und `icons/` (Vorlage: `icons/icon.svg`).
+
 ## Hinweise
 - Supabase verschickt E-Mails anfangs nur in kleiner Zahl pro Stunde. Für den Alltag unter **Authentication > Emails > SMTP Settings** einen eigenen Mailversand eintragen.
 - Gesperrte Personen verlieren sofort jeden Zugriff; das Konto bleibt erhalten.

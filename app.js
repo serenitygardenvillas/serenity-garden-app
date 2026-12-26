@@ -759,3 +759,28 @@ $('icalSave').addEventListener('click', async () => {
   await loadFeeds(); if (!err) syncIcal(true);
 });
 $('icalSync').addEventListener('click', () => syncIcal(true));
+
+/* ---------- Installierte App ---------- */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Eine installierte App bleibt oft tagelang im Hintergrund offen. Beim Zurückkehren holt sie
+// die aktuellen Daten und lädt sich neu, falls inzwischen eine neue Version online ist.
+const APP_FILES = ['index.html', 'app.js', 'config.js', 'i18n.js', 'stack.js', 'styles.css'];
+const appVersion = async () => {
+  try {
+    const rs = await Promise.all(APP_FILES.map(f => fetch(f, { method: 'HEAD', cache: 'no-store' })));
+    return rs.every(r => r.ok && r.headers.get('etag')) ? rs.map(r => r.headers.get('etag')).join() : null;
+  } catch (x) { return null; }
+};
+// Nichts verwerfen, was gerade eingegeben wird oder sich noch rückgängig machen lässt.
+const isBusy = () => !$('dlg').hidden || !$('xdlg').hidden || !$('toast').hidden || view === 'einstellungen'
+  || (!$('authBox').hidden && !$('pwForm').hidden)
+  || [...document.querySelectorAll('#authBox input,#invForm input')].some(i => i.value);
+let runningVersion = appVersion(), hiddenAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (Date.now() - hiddenAt < 30000 || isBusy()) return;
+  if (started) { loadBookings(); loadExtras(); }
+  const known = await runningVersion, latest = await appVersion();
+  if (!known) { runningVersion = latest; return; }
+  if (latest && latest !== known && !isBusy()) location.reload();
+});
