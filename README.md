@@ -75,7 +75,8 @@ Die Web-App lässt sich ohne App Store auf dem Startbildschirm installieren:
 
 Beim ersten Start in der installierten App einmal anmelden. Neue Versionen lädt die App selbst: beim Start und beim Zurückkehren aus dem Hintergrund.
 Sie braucht Internet; ohne Verbindung erscheint ein Hinweis (`offline.html`, ausgeliefert von `sw.js`).
-Name, Farben und Icons stehen in `manifest.webmanifest` und `icons/` (Vorlage: `icons/icon.svg`).
+Name, Farben und Icons stehen in `manifest.webmanifest` und `icons/` (Vorlage: `icons/lotus.svg`).
+Ein neues Icon immer unter neuem Dateinamen ablegen, sonst übernehmen installierte Apps es nicht zuverlässig.
 
 ## Hinweise
 - Supabase verschickt E-Mails anfangs nur in kleiner Zahl pro Stunde. Für den Alltag unter **Authentication > Emails > SMTP Settings** einen eigenen Mailversand eintragen.
